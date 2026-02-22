@@ -134,7 +134,7 @@ date_column = "Trans Date"
 amount_column = "Amount"
 description_column = "Memo"
 date_format = "%Y-%m-%d"
-amount_sign = "standard"
+amount_sign = "standard"   # "standard" (negative=expense) or "flip" (positive=expense)
 # category_column = "Category"   # optional
 ```
 
@@ -167,7 +167,7 @@ Bank categories are the default. Config rules override when you disagree. Both t
 
 Category mappings live inside each `FormatSchema`. Bank category strings are bank-specific vocabulary — mapping is inherently per-format.
 
-Wildcard matching: patterns ending with `*` match any prefix. When `subcategory_delimiter` is set, the portion after the delimiter is appended as a subcategory.
+Wildcard matching: patterns ending with `*` match any string with that prefix. When `subcategory_delimiter` is set, the portion after the delimiter is appended as a subcategory. Note: config categorization rules use substring match (case-insensitive); bank category mappings use prefix-wildcard match.
 
 **Amex built-in mappings** (delimiter: `"-"`):
 
@@ -415,6 +415,17 @@ Each step compiles and is independently testable. TDD where natural: write tests
 - Sample Amex CSV fixture in `tests/fixtures/amex_sample.csv`
 - Integration test: import fixture → query spending → assert category totals
 - All tests must pass before committing
+
+---
+
+## Open questions
+
+Decide during implementation, not blockers for this design:
+
+- **`import_hash` sequence stability** — sequence is assigned by CSV row order within each (date, amount, description) group. If a bank reorders rows between exports, sequence numbers shift and cause duplicate inserts. Reference column (when available) avoids this. Is CSV row order stable enough for banks without a reference column, or do we need a secondary sort key?
+- **`--account-type` omitted on first import** — error with suggestion ("Add `--account-type credit` to create the account"), or default to `checking`?
+- **Malformed CSV rows** — skip-and-warn (log to stderr, continue importing valid rows), or fail the whole import? Skip-and-warn is more user-friendly but risks silent data loss.
+- **`balance` display for credit cards** — negative balance (matches internal convention: spent money = negative) or positive "amount owed" (matches user mental model)?
 
 ---
 
