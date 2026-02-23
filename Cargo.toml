@@ -1,0 +1,3 @@
+[workspace]
+members = ["penny-core", "penny-cli"]
+resolver = "2"
