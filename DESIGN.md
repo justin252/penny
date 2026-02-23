@@ -373,6 +373,53 @@ Implementation details for each milestone live in dedicated design docs (`docs/m
 
 *Components:* penny-cli (api/), penny-web/ (React app). Depends on all prior milestones for feature completeness.
 
+## Planning Tiers
+
+Milestones grouped by design dependencies. Within a tier, design docs can be written in parallel — each only needs the designs from prior tiers (not implementations).
+
+### Tier 1 — depends only on M0 (designable now)
+
+| Milestone | What it needs from M0 |
+|-----------|----------------------|
+| **M1** Multi-source ingestion | Import trait, transaction schema, account model |
+| **M2** Receipts & reimbursement | Transaction table (attach metadata via tags) |
+| **M3** Split expenses | Transaction table (mark as shared) |
+| **M4** Subscription detection | Transaction history (pattern matching) |
+| **M7** Budgeting & goals | Categories + spending queries |
+
+### Tier 2 — needs Tier 1 designs
+
+| Milestone | Dependencies |
+|-----------|-------------|
+| **M5** CC optimization | M0 categories + **M1** accounts (which card was used) |
+| **M6** Income & cash flow | M0 transactions + **M4** recurring detection (reuse for bills) |
+| **M8** Investing & portfolio | **M1** account model + import trait (extend to brokerages) |
+| **M11** Debt management | **M1** account model (extend to loan accounts) |
+
+### Tier 3 — needs Tier 2 designs
+
+| Milestone | Dependencies |
+|-----------|-------------|
+| **M9** News → investing | **M8** positions (link theses to holdings) |
+| **M10** Tax optimization | M0 categories + **M8** positions (tax-lot tracking) |
+
+### Tier 4 — needs broad knowledge of all modules
+
+| Milestone | Dependencies |
+|-----------|-------------|
+| **M12** AI layer | M0 data minimum, but richer with all module schemas |
+| **M13** UI dashboard | All prior milestones (visual presentation of everything) |
+
+### Parallel planning approach
+
+**How:** Branch per milestone, one Claude session per branch, each writes a `docs/mN-design.md` following the m0-design.md structure. Merge all when done.
+
+**Risk:** Later designs may want schema changes to M0 (e.g., M2 might want `receipt_path` on transactions, M4 might want `merchant_normalized`). Mitigation: M0's tags table and module-owned tables handle most extension without touching core schema. Flag any core schema changes for reconciliation at merge time.
+
+**Sequence:** Tier 1 (5 parallel) → reconcile → Tier 2 (4 parallel) → reconcile → Tier 3 → Tier 4.
+
+---
+
 ## Open Questions
 - News aggregator integration: separate tool feeding data in, or shared system?
 - Investing data ingestion: brokerage CSVs? API? Manual?
