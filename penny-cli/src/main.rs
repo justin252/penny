@@ -1,7 +1,10 @@
 mod commands;
 
+use std::path::PathBuf;
+
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use penny_core::config::Config;
 
 #[derive(Parser)]
 #[command(name = "penny", version, about = "Your personal finance assistant")]
@@ -32,12 +35,21 @@ enum Commands {
     Balance(commands::balance::BalanceArgs),
 }
 
+fn config_path() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("penny").join("config.toml"))
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
+    let config = match config_path() {
+        Some(path) => Config::load(&path)?,
+        None => Config::default(),
+    };
+
     match &cli.command {
-        Commands::Import(args) => commands::import::run(args, cli.verbose),
-        Commands::Spending(args) => commands::spending::run(args, cli.verbose),
-        Commands::Balance(args) => commands::balance::run(args, cli.verbose),
+        Commands::Import(args) => commands::import::run(args, &config, cli.verbose),
+        Commands::Spending(args) => commands::spending::run(args, &config, cli.verbose),
+        Commands::Balance(args) => commands::balance::run(args, &config, cli.verbose),
     }
 }

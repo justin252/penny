@@ -15,7 +15,11 @@ pub struct SpendingArgs {
     pub all: bool,
 }
 
-pub fn run(_args: &SpendingArgs, _verbose: bool) -> anyhow::Result<()> {
+pub fn run(
+    _args: &SpendingArgs,
+    _config: &penny_core::config::Config,
+    _verbose: bool,
+) -> anyhow::Result<()> {
     println!("spending not yet implemented");
     Ok(())
 }
