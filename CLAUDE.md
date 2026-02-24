@@ -61,6 +61,7 @@ North star: [clig.dev](https://clig.dev/)
 ### Dependencies
 - Minimize dependency count. Justify each crate.
 - Pin major versions in `Cargo.toml`.
+- Prefer library defaults over custom logic — use crate-provided validation, error handling, and behavior where available.
 
 ## Development workflow
 
