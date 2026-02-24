@@ -370,8 +370,8 @@ Each step compiles and is independently testable. TDD where natural: write tests
 - [x] **1. Workspace scaffold** — Cargo workspaces, lib vs bin ([#3](https://github.com/justin252/penny/pull/3))
 - [x] **2. Clap CLI skeleton** — derive macros, enums, match ([#3](https://github.com/justin252/penny/pull/3))
 - [x] **3. Models in penny-core** — modules, structs, visibility *(test-first)* ([#8](https://github.com/justin252/penny/pull/8))
-- [ ] **4. Config loading** — serde, `?` operator, Result *(test-first)*
-- [ ] **5. SQLite + schema init** — rusqlite, SQL, error handling
+- [x] **4. Config loading** — serde, `?` operator, Result *(test-first)* ([#9](https://github.com/justin252/penny/pull/9))
+- [x] **5. SQLite + schema init** — rusqlite, SQL, error handling ([#10](https://github.com/justin252/penny/pull/10))
 - [ ] **6. Category seeding** — string processing, SQL *(test-first)*
 - [ ] **7a. FormatSchema types + `parse_csv()`** — structs, enums, generics *(test-first)*
 - [ ] **7b. Built-in amex schema in `formats.rs`** — module organization
