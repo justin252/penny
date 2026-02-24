@@ -367,9 +367,9 @@ pub enum PennyError {
 
 Each step compiles and is independently testable. TDD where natural: write tests first for pure logic (parsing, categorization, hashing), test-after for infrastructure (scaffold, wiring).
 
-- [x] **1. Workspace scaffold** — Cargo workspaces, lib vs bin
-- [x] **2. Clap CLI skeleton** — derive macros, enums, match
-- [ ] **3. Models in penny-core** — modules, structs, visibility *(test-first)*
+- [x] **1. Workspace scaffold** — Cargo workspaces, lib vs bin ([#3](https://github.com/justin252/penny/pull/3))
+- [x] **2. Clap CLI skeleton** — derive macros, enums, match ([#3](https://github.com/justin252/penny/pull/3))
+- [x] **3. Models in penny-core** — modules, structs, visibility *(test-first)* ([#8](https://github.com/justin252/penny/pull/8))
 - [ ] **4. Config loading** — serde, `?` operator, Result *(test-first)*
 - [ ] **5. SQLite + schema init** — rusqlite, SQL, error handling
 - [ ] **6. Category seeding** — string processing, SQL *(test-first)*
