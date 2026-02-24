@@ -2,3 +2,12 @@
 name = "penny-core"
 version = "0.1.0"
 edition = "2021"
+
+[dependencies]
+chrono = "0.4"
+rust_decimal = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = "2"
+
+[dev-dependencies]
+rust_decimal_macros = "1"
