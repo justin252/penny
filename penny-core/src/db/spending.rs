@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+use std::str::FromStr;
+
 use rusqlite::Connection;
 use rust_decimal::Decimal;
 
@@ -11,19 +14,18 @@ pub struct SpendingRow {
 }
 
 /// Query spending grouped by category. Filters to expenses (amount < 0).
-/// Returns rows sorted by total descending (largest expense first).
+/// Returns rows sorted by total ascending (largest expense first, since negative).
+/// Aggregates amounts in Rust with exact Decimal arithmetic.
 pub fn query_spending(
     conn: &Connection,
     month: Option<&str>,
     category_prefix: Option<&str>,
 ) -> Result<Vec<SpendingRow>, PennyError> {
     let mut sql = String::from(
-        "SELECT COALESCE(c.full_path, 'Uncategorized') as category,
-                SUM(t.amount) as total,
-                COUNT(*) as count
+        "SELECT COALESCE(c.full_path, 'Uncategorized') as category, t.amount
          FROM transactions t
          LEFT JOIN categories c ON t.category_id = c.id
-         WHERE CAST(t.amount AS REAL) < 0",
+         WHERE 1=1",
     );
     let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
 
@@ -38,30 +40,41 @@ pub fn query_spending(
         params.push(Box::new(format!("{prefix} > %")));
     }
 
-    sql.push_str(" GROUP BY category ORDER BY CAST(total AS REAL) ASC");
-
     let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt
         .query_map(param_refs.as_slice(), |row| {
             let category: String = row.get(0)?;
-            let total: f64 = row.get(1)?;
-            let count: i64 = row.get(2)?;
-            Ok((category, total, count))
+            let amount_str: String = row.get(1)?;
+            Ok((category, amount_str))
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
-    rows.into_iter()
-        .map(|(category, total_f64, count)| {
-            let total = Decimal::try_from(total_f64)
-                .map_err(|e| PennyError::Import(format!("can't convert sum {total_f64}: {e}")))?;
-            Ok(SpendingRow {
-                category,
-                total,
-                count,
-            })
+    // Group by category and sum in Rust with exact Decimal
+    let mut groups: BTreeMap<String, (Decimal, i64)> = BTreeMap::new();
+    for (category, amount_str) in rows {
+        let amount = Decimal::from_str(&amount_str)
+            .map_err(|e| PennyError::Import(format!("can't parse amount '{amount_str}': {e}")))?;
+        if amount >= Decimal::ZERO {
+            continue; // Skip credits
+        }
+        let entry = groups.entry(category).or_insert((Decimal::ZERO, 0));
+        entry.0 += amount;
+        entry.1 += 1;
+    }
+
+    let mut result: Vec<SpendingRow> = groups
+        .into_iter()
+        .map(|(category, (total, count))| SpendingRow {
+            category,
+            total,
+            count,
         })
-        .collect()
+        .collect();
+
+    // Sort by total ascending (most negative = largest expense first)
+    result.sort_by(|a, b| a.total.cmp(&b.total));
+    Ok(result)
 }
 
 /// Compute the total across all spending rows.

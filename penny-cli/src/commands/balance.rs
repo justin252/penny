@@ -41,9 +41,32 @@ pub fn run(args: &BalanceArgs, _config: &Config, conn: &Connection) -> anyhow::R
 }
 
 fn format_balance(amount: Decimal) -> String {
+    let abs = amount.abs();
+    let formatted = format!("{:.2}", abs);
+    let parts: Vec<&str> = formatted.split('.').collect();
+    let integer = parts[0];
+    let decimal = parts[1];
+
+    // Add thousands separators
+    let with_commas: String = integer
+        .chars()
+        .rev()
+        .enumerate()
+        .flat_map(|(i, c)| {
+            if i > 0 && i % 3 == 0 {
+                vec![',', c]
+            } else {
+                vec![c]
+            }
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+
     if amount < Decimal::ZERO {
-        format!("-${:.2}", amount.abs())
+        format!("-${with_commas}.{decimal}")
     } else {
-        format!("${:.2}", amount)
+        format!("${with_commas}.{decimal}")
     }
 }

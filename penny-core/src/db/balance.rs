@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+use std::str::FromStr;
+
 use rusqlite::Connection;
 use rust_decimal::Decimal;
 
@@ -10,47 +13,69 @@ pub struct BalanceRow {
     pub balance: Decimal,
 }
 
-/// Query balance per account (SUM of all transaction amounts).
+/// Query balance per account. Sums amounts in Rust with exact Decimal arithmetic
+/// to avoid floating-point drift from SQLite's REAL aggregation.
 pub fn query_balances(
     conn: &Connection,
     account_filter: Option<&str>,
 ) -> Result<Vec<BalanceRow>, PennyError> {
-    let mut sql = String::from(
-        "SELECT a.name, a.account_type, COALESCE(SUM(CAST(t.amount AS REAL)), 0) as balance
-         FROM accounts a
-         LEFT JOIN transactions t ON a.id = t.account_id",
-    );
-    let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-
+    // Get all accounts
+    let mut acct_sql = String::from("SELECT id, name, account_type FROM accounts");
+    let mut acct_params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
     if let Some(name) = account_filter {
-        sql.push_str(" WHERE a.name = ?");
-        params.push(Box::new(name.to_string()));
+        acct_sql.push_str(" WHERE name = ?");
+        acct_params.push(Box::new(name.to_string()));
+    }
+    acct_sql.push_str(" ORDER BY name");
+
+    let acct_refs: Vec<&dyn rusqlite::types::ToSql> =
+        acct_params.iter().map(|p| p.as_ref()).collect();
+    let mut acct_stmt = conn.prepare(&acct_sql)?;
+    let accounts: Vec<(i64, String, String)> = acct_stmt
+        .query_map(acct_refs.as_slice(), |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?
+        .collect::<Result<_, _>>()?;
+
+    if accounts.is_empty() {
+        return Ok(vec![]);
     }
 
-    sql.push_str(" GROUP BY a.id ORDER BY a.name");
+    // Fetch all amounts grouped by account_id, sum in Rust
+    let account_ids: Vec<i64> = accounts.iter().map(|(id, _, _)| *id).collect();
+    let placeholders: Vec<String> = account_ids.iter().map(|_| "?".to_string()).collect();
+    let txn_sql = format!(
+        "SELECT account_id, amount FROM transactions WHERE account_id IN ({})",
+        placeholders.join(",")
+    );
+    let txn_params: Vec<Box<dyn rusqlite::types::ToSql>> =
+        account_ids.iter().map(|id| Box::new(*id) as _).collect();
+    let txn_refs: Vec<&dyn rusqlite::types::ToSql> =
+        txn_params.iter().map(|p| p.as_ref()).collect();
 
-    let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt
-        .query_map(param_refs.as_slice(), |row| {
-            let name: String = row.get(0)?;
-            let acct_type: String = row.get(1)?;
-            let balance: f64 = row.get(2)?;
-            Ok((name, acct_type, balance))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(&txn_sql)?;
+    let mut sums: BTreeMap<i64, Decimal> = BTreeMap::new();
+    let rows = stmt.query_map(txn_refs.as_slice(), |row| {
+        let acct_id: i64 = row.get(0)?;
+        let amount_str: String = row.get(1)?;
+        Ok((acct_id, amount_str))
+    })?;
 
-    rows.into_iter()
-        .map(|(name, acct_type, balance_f64)| {
-            let balance = Decimal::try_from(balance_f64)
-                .map_err(|e| PennyError::Import(format!("can't convert balance: {e}")))?;
-            Ok(BalanceRow {
-                account_name: name,
-                account_type: acct_type,
-                balance,
-            })
+    for row in rows {
+        let (acct_id, amount_str) = row?;
+        let amount = Decimal::from_str(&amount_str)
+            .map_err(|e| PennyError::Import(format!("can't parse amount '{amount_str}': {e}")))?;
+        *sums.entry(acct_id).or_insert(Decimal::ZERO) += amount;
+    }
+
+    Ok(accounts
+        .into_iter()
+        .map(|(id, name, acct_type)| BalanceRow {
+            account_name: name,
+            account_type: acct_type,
+            balance: sums.get(&id).copied().unwrap_or(Decimal::ZERO),
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -166,5 +191,33 @@ mod tests {
         db::init_db(&conn).unwrap();
         let rows = query_balances(&conn, None).unwrap();
         assert!(rows.is_empty());
+    }
+
+    #[test]
+    fn balance_exact_decimal_precision() {
+        // Regression: SUM via REAL loses precision. Verify exact cent accuracy.
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_db(&conn).unwrap();
+        let acct_id = accounts::ensure_account(&conn, "Test", Some("credit")).unwrap();
+
+        // 0.1 + 0.2 = 0.3 exactly, not 0.30000000000000004
+        for (i, amount) in ["0.10", "0.20"].iter().enumerate() {
+            insert_transaction(
+                &conn,
+                &InsertTransaction {
+                    account_id: acct_id,
+                    date: "2026-01-15",
+                    amount,
+                    description: "Test",
+                    bank_category: None,
+                    category_id: None,
+                    import_hash: &format!("h{i}"),
+                },
+            )
+            .unwrap();
+        }
+
+        let rows = query_balances(&conn, None).unwrap();
+        assert_eq!(rows[0].balance, Decimal::new(30, 2));
     }
 }

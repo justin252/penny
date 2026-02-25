@@ -2,6 +2,7 @@ use clap::Args;
 use penny_core::config::Config;
 use penny_core::db::spending::{query_spending, spending_total};
 use rusqlite::Connection;
+use rust_decimal::Decimal;
 
 #[derive(Args)]
 pub struct SpendingArgs {
@@ -59,7 +60,7 @@ pub fn run(args: &SpendingArgs, _config: &Config, conn: &Connection) -> anyhow::
 
     // Rows
     for row in &rows {
-        let amount = format!("${:.2}", row.total.abs());
+        let amount = format_amount(row.total.abs());
         println!(
             "{:<cat_width$} {:>10} {:>6}",
             row.category, amount, row.count
@@ -69,10 +70,35 @@ pub fn run(args: &SpendingArgs, _config: &Config, conn: &Connection) -> anyhow::
     // Total
     let (total, count) = spending_total(&rows);
     println!("{}", "─".repeat(sep_width));
-    let total_str = format!("${:.2}", total.abs());
+    let total_str = format_amount(total.abs());
     println!("{:<cat_width$} {:>10} {:>6}", "Total", total_str, count);
 
     Ok(())
+}
+
+fn format_amount(amount: Decimal) -> String {
+    let formatted = format!("{:.2}", amount);
+    let parts: Vec<&str> = formatted.split('.').collect();
+    let integer = parts[0];
+    let decimal = parts[1];
+
+    let with_commas: String = integer
+        .chars()
+        .rev()
+        .enumerate()
+        .flat_map(|(i, c)| {
+            if i > 0 && i % 3 == 0 {
+                vec![',', c]
+            } else {
+                vec![c]
+            }
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+
+    format!("${with_commas}.{decimal}")
 }
 
 fn format_month_label(month: &str) -> String {
