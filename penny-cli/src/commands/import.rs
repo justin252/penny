@@ -93,12 +93,10 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
     if let Some((start, end)) = result.date_range {
         println!("Date range: {start} to {end}");
     }
-    let categorized = transactions.len() - result.uncategorized;
+    let categorized = result.imported - result.uncategorized;
     println!(
         "Categorized: {}/{} ({} uncategorized)",
-        categorized,
-        transactions.len(),
-        result.uncategorized
+        categorized, result.imported, result.uncategorized
     );
 
     Ok(())

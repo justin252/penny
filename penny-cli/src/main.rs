@@ -12,18 +12,6 @@ use penny_core::config::Config;
 struct Cli {
     #[command(subcommand)]
     command: Commands,
-
-    /// Verbose output
-    #[arg(long, short, global = true)]
-    verbose: bool,
-
-    /// Suppress non-essential output
-    #[arg(long, short, global = true, conflicts_with = "verbose")]
-    quiet: bool,
-
-    /// Output as JSON
-    #[arg(long, global = true)]
-    json: bool,
 }
 
 #[derive(Subcommand)]

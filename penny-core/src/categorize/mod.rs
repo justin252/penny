@@ -35,16 +35,14 @@ pub fn categorize(
 fn match_bank_category(bank_cat: &str, mapping: &CategoryMap) -> Option<String> {
     if mapping.pattern.ends_with('*') {
         let prefix = &mapping.pattern[..mapping.pattern.len() - 1];
-        if bank_cat.starts_with(prefix) {
+        if let Some(suffix) = bank_cat.strip_prefix(prefix) {
             let mut result = mapping.category.clone();
 
-            // Extract subcategory if delimiter is set
-            if let Some(delim) = &mapping.subcategory_delimiter {
-                if let Some(pos) = bank_cat.find(delim.as_str()) {
-                    let sub = bank_cat[pos + delim.len()..].trim();
-                    if !sub.is_empty() {
-                        result = format!("{result} > {sub}");
-                    }
+            // Extract subcategory from the wildcard suffix when delimiter is set
+            if mapping.subcategory_delimiter.is_some() {
+                let sub = suffix.trim();
+                if !sub.is_empty() {
+                    result = format!("{result} > {sub}");
                 }
             }
 
@@ -184,6 +182,19 @@ mod tests {
         }];
         let result = categorize("DINNER", Some("Restaurant-Fine Dining"), &[], &mappings);
         assert_eq!(result, "Food > Restaurants > Fine Dining");
+    }
+
+    #[test]
+    fn wildcard_prefix_contains_delimiter() {
+        // Regression: when prefix itself contains the delimiter char,
+        // subcategory extraction should still use the correct suffix
+        let mappings = vec![CategoryMap {
+            pattern: "Foo-Bar-*".to_string(),
+            category: "Category".to_string(),
+            subcategory_delimiter: Some("-".to_string()),
+        }];
+        let result = categorize("TEST", Some("Foo-Bar-Baz"), &[], &mappings);
+        assert_eq!(result, "Category > Baz");
     }
 
     #[test]

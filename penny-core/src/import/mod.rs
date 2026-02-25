@@ -166,8 +166,8 @@ pub fn import_transactions(
             &schema.category_mapping,
         );
 
-        let category_id = if category_path == "Uncategorized" {
-            uncategorized += 1;
+        let is_uncategorized = category_path == "Uncategorized";
+        let category_id = if is_uncategorized {
             None
         } else {
             Some(db::categories::ensure_category(conn, &category_path)?)
@@ -194,6 +194,9 @@ pub fn import_transactions(
 
         if inserted {
             imported += 1;
+            if is_uncategorized {
+                uncategorized += 1;
+            }
             min_date = Some(min_date.map_or(txn.date, |d: NaiveDate| d.min(txn.date)));
             max_date = Some(max_date.map_or(txn.date, |d: NaiveDate| d.max(txn.date)));
         } else {
@@ -276,6 +279,8 @@ pub fn resolve_format(
             },
             date_format: fc.date_format.clone(),
             amount_sign,
+            // Config formats don't support category_mapping yet — bank categories
+            // are preserved as-is but not mapped to Penny categories.
             category_mapping: vec![],
         });
     }
@@ -663,5 +668,32 @@ amount_sign = "wrong"
         let result = import_transactions(&conn, &txns, acct_id, &[], &schema).unwrap();
         assert_eq!(result.imported, 1);
         assert_eq!(result.uncategorized, 1);
+    }
+
+    #[test]
+    fn import_dedup_does_not_inflate_uncategorized() {
+        // Regression: uncategorized count should only reflect actually-imported rows
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        db::init_db(&conn).unwrap();
+        let acct_id = db::accounts::ensure_account(&conn, "Test", Some("credit")).unwrap();
+
+        let txns = vec![RawTransaction {
+            date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            amount: Decimal::new(-4250, 2),
+            description: "RANDOM".to_string(),
+            bank_category: None,
+            reference: None,
+        }];
+
+        let schema = test_schema();
+        import_transactions(&conn, &txns, acct_id, &[], &schema).unwrap();
+        // Re-import same data
+        let result = import_transactions(&conn, &txns, acct_id, &[], &schema).unwrap();
+        assert_eq!(result.imported, 0);
+        assert_eq!(result.skipped, 1);
+        assert_eq!(
+            result.uncategorized, 0,
+            "skipped dupes should not count as uncategorized"
+        );
     }
 }
