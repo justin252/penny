@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod categories;
+pub mod spending;
 pub mod transactions;
 
 use std::path::Path;
