@@ -7,7 +7,11 @@ pub struct BalanceArgs {
     pub account: Option<String>,
 }
 
-pub fn run(_args: &BalanceArgs, _verbose: bool) -> anyhow::Result<()> {
+pub fn run(
+    _args: &BalanceArgs,
+    _config: &penny_core::config::Config,
+    _verbose: bool,
+) -> anyhow::Result<()> {
     println!("balance not yet implemented");
     Ok(())
 }

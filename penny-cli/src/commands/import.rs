@@ -22,7 +22,11 @@ pub struct ImportArgs {
     pub dry_run: bool,
 }
 
-pub fn run(args: &ImportArgs, _verbose: bool) -> anyhow::Result<()> {
+pub fn run(
+    args: &ImportArgs,
+    _config: &penny_core::config::Config,
+    _verbose: bool,
+) -> anyhow::Result<()> {
     println!("import not yet implemented");
     println!("  file: {}", args.file);
     println!("  format: {}", args.format);
