@@ -377,7 +377,7 @@ Each step compiles and is independently testable. TDD where natural: write tests
 - [x] **7b. Built-in amex schema in `formats.rs`** — module organization ([#12](https://github.com/justin252/penny/pull/12))
 - [x] **7c. `resolve_format()` + config deserialization** — serde, HashMap *(test-first)* ([#12](https://github.com/justin252/penny/pull/12))
 - [x] **8. Categorization engine** — borrowing, slices *(test-first)* ([#13](https://github.com/justin252/penny/pull/13))
-- [ ] **9. Import command** — integration, hashing *(test-first)*
+- [x] **9. Import command** — integration, hashing *(test-first)* ([#14](https://github.com/justin252/penny/pull/14))
 - [ ] **10. Spending command** — SQL joins, aggregation *(test-first)*
 - [ ] **11. Balance command** — SQL aggregation, formatting *(test-first)*
 - [ ] **12. Polish** — integration tests, clippy, fmt

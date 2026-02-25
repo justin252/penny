@@ -12,13 +12,16 @@ cargo run -p penny-cli -- --help
 ## Usage
 
 ```sh
-# Import transactions (step 9 — not yet implemented)
+# Import transactions
 penny import activity.csv --format amex --account "Amex Gold" --account-type credit
 
-# View spending (step 10 — not yet implemented)
+# Preview without writing
+penny import activity.csv --format amex --account "Amex Gold" --dry-run
+
+# View spending (not yet implemented)
 penny spending --month 2026-02
 
-# View balances (step 11 — not yet implemented)
+# View balances (not yet implemented)
 penny balance
 ```
 
@@ -61,7 +64,7 @@ penny/
 
 ## Implementation progress
 
-Tracked in `docs/m0-design.md`. Current status: steps 1–5 complete, step 6 next.
+Tracked in `docs/m0-design.md`. Current status: steps 1–9 complete.
 
 ## Design
 

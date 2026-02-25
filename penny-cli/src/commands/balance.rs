@@ -10,7 +10,7 @@ pub struct BalanceArgs {
 pub fn run(
     _args: &BalanceArgs,
     _config: &penny_core::config::Config,
-    _verbose: bool,
+    _conn: &rusqlite::Connection,
 ) -> anyhow::Result<()> {
     println!("balance not yet implemented");
     Ok(())
