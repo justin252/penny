@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod balance;
 pub mod categories;
 pub mod spending;
 pub mod transactions;

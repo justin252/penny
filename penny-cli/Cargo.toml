@@ -13,4 +13,5 @@ clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 chrono = "0.4"
 dirs = "6"
+rust_decimal = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }

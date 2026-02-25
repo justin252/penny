@@ -18,11 +18,14 @@ penny import activity.csv --format amex --account "Amex Gold" --account-type cre
 # Preview without writing
 penny import activity.csv --format amex --account "Amex Gold" --dry-run
 
-# View spending (not yet implemented)
+# View spending breakdown
 penny spending --month 2026-02
+penny spending --all
+penny spending --category Food
 
-# View balances (not yet implemented)
+# View account balances
 penny balance
+penny balance --account "Amex Gold"
 ```
 
 ## Local development
