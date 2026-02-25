@@ -126,6 +126,51 @@ pub fn parse_csv(
     Ok(transactions)
 }
 
+/// Resolve a format name to a FormatSchema. Config overrides built-in.
+pub fn resolve_format(
+    name: &str,
+    config: &crate::config::Config,
+) -> Result<FormatSchema, PennyError> {
+    // Config formats take priority
+    if let Some(fc) = config.formats.iter().find(|f| f.name == name) {
+        let amount_sign = match fc.amount_sign.as_str() {
+            "standard" => AmountSign::Standard,
+            "flip" => AmountSign::FlipSign,
+            other => {
+                return Err(PennyError::Import(format!(
+                    "unknown amount_sign '{other}' for format '{}' — use 'standard' or 'flip'",
+                    fc.name
+                )))
+            }
+        };
+        return Ok(FormatSchema {
+            name: fc.name.clone(),
+            columns: ColumnMapping {
+                date: fc.date_column.clone(),
+                amount: fc.amount_column.clone(),
+                description: fc.description_column.clone(),
+                category: fc.category_column.clone(),
+                reference: fc.reference_column.clone(),
+            },
+            date_format: fc.date_format.clone(),
+            amount_sign,
+            category_mapping: vec![],
+        });
+    }
+
+    // Then built-ins
+    if let Some(schema) = formats::builtin_schemas()
+        .into_iter()
+        .find(|s| s.name == name)
+    {
+        return Ok(schema);
+    }
+
+    Err(PennyError::Import(format!(
+        "unknown format '{name}' — add it to config.toml or use a built-in (amex)"
+    )))
+}
+
 fn find_column(headers: &csv::StringRecord, name: &str) -> Result<usize, PennyError> {
     headers
         .iter()
@@ -136,6 +181,7 @@ fn find_column(headers: &csv::StringRecord, name: &str) -> Result<usize, PennyEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Config;
 
     fn test_schema() -> FormatSchema {
         FormatSchema {
@@ -259,5 +305,87 @@ mod tests {
         let txns = parse_csv(csv.as_bytes(), &test_schema()).unwrap();
         assert_eq!(txns.len(), 1);
         assert_eq!(txns[0].description, "Coffee");
+    }
+
+    #[test]
+    fn resolve_builtin_amex() {
+        let config = Config::default();
+        let schema = resolve_format("amex", &config).unwrap();
+        assert_eq!(schema.name, "amex");
+        assert_eq!(schema.amount_sign, AmountSign::FlipSign);
+    }
+
+    #[test]
+    fn resolve_unknown_format_errors() {
+        let config = Config::default();
+        let err = resolve_format("nonexistent", &config).unwrap_err();
+        match err {
+            PennyError::Import(msg) => assert!(msg.contains("nonexistent")),
+            other => panic!("expected Import error, got: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn resolve_config_overrides_builtin() {
+        let config = Config::parse(
+            r#"
+[[formats]]
+name = "amex"
+date_column = "Trans Date"
+amount_column = "Amt"
+description_column = "Memo"
+date_format = "%Y-%m-%d"
+amount_sign = "standard"
+"#,
+        )
+        .unwrap();
+        let schema = resolve_format("amex", &config).unwrap();
+        assert_eq!(schema.columns.date, "Trans Date");
+        assert_eq!(schema.amount_sign, AmountSign::Standard);
+    }
+
+    #[test]
+    fn resolve_config_custom_format() {
+        let config = Config::parse(
+            r#"
+[[formats]]
+name = "my-bank"
+date_column = "Date"
+amount_column = "Amount"
+description_column = "Desc"
+date_format = "%m/%d/%Y"
+amount_sign = "flip"
+category_column = "Cat"
+reference_column = "RefID"
+"#,
+        )
+        .unwrap();
+        let schema = resolve_format("my-bank", &config).unwrap();
+        assert_eq!(schema.name, "my-bank");
+        assert_eq!(schema.amount_sign, AmountSign::FlipSign);
+        assert_eq!(schema.columns.category.as_deref(), Some("Cat"));
+        assert_eq!(schema.columns.reference.as_deref(), Some("RefID"));
+        assert!(schema.category_mapping.is_empty());
+    }
+
+    #[test]
+    fn resolve_bad_amount_sign_errors() {
+        let config = Config::parse(
+            r#"
+[[formats]]
+name = "bad"
+date_column = "Date"
+amount_column = "Amount"
+description_column = "Desc"
+date_format = "%m/%d/%Y"
+amount_sign = "wrong"
+"#,
+        )
+        .unwrap();
+        let err = resolve_format("bad", &config).unwrap_err();
+        match err {
+            PennyError::Import(msg) => assert!(msg.contains("wrong")),
+            other => panic!("expected Import error, got: {other:?}"),
+        }
     }
 }
