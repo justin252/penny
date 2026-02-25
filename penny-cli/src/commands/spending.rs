@@ -18,7 +18,7 @@ pub struct SpendingArgs {
 pub fn run(
     _args: &SpendingArgs,
     _config: &penny_core::config::Config,
-    _verbose: bool,
+    _conn: &rusqlite::Connection,
 ) -> anyhow::Result<()> {
     println!("spending not yet implemented");
     Ok(())
