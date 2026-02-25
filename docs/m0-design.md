@@ -379,7 +379,7 @@ Each step compiles and is independently testable. TDD where natural: write tests
 - [x] **8. Categorization engine** — borrowing, slices *(test-first)* ([#13](https://github.com/justin252/penny/pull/13))
 - [x] **9. Import command** — integration, hashing *(test-first)* ([#14](https://github.com/justin252/penny/pull/14))
 - [x] **10. Spending command** — SQL joins, aggregation *(test-first)* ([#15](https://github.com/justin252/penny/pull/15))
-- [ ] **11. Balance command** — SQL aggregation, formatting *(test-first)*
+- [x] **11. Balance command** — SQL aggregation, formatting *(test-first)* ([#16](https://github.com/justin252/penny/pull/16))
 - [ ] **12. Polish** — integration tests, clippy, fmt
 
 ---
