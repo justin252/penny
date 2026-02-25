@@ -380,7 +380,7 @@ Each step compiles and is independently testable. TDD where natural: write tests
 - [x] **9. Import command** — integration, hashing *(test-first)* ([#14](https://github.com/justin252/penny/pull/14))
 - [x] **10. Spending command** — SQL joins, aggregation *(test-first)* ([#15](https://github.com/justin252/penny/pull/15))
 - [x] **11. Balance command** — SQL aggregation, formatting *(test-first)* ([#16](https://github.com/justin252/penny/pull/16))
-- [ ] **12. Polish** — integration tests, clippy, fmt
+- [x] **12. Polish** — integration tests, clippy, fmt ([#17](https://github.com/justin252/penny/pull/17))
 
 ---
 
