@@ -9,6 +9,8 @@ pub struct RawTransaction {
     pub description: String,
     /// Raw classification from bank CSV (e.g. "Restaurant-Bar & Café"). Preserved for rewards/points analysis.
     pub bank_category: Option<String>,
+    /// Bank transaction ID for stronger dedup when available.
+    pub reference: Option<String>,
 }
 
 /// Transaction stored in the database.
