@@ -65,7 +65,7 @@ North star: [clig.dev](https://clig.dev/)
 
 ## Development workflow
 
-- Implementation steps tracked in `docs/m0-design.md` as checkboxes. Check off each step after it passes verification.
+- Implementation steps tracked in `docs/m0-design.md` as checkboxes. Check off each step after it passes verification. Link the PR in the checkbox.
 - Each step must compile (`cargo build`) before moving to the next.
 - Verify each step per the verification table in `docs/m0-design.md` → Local development.
 - Design doc is the source of truth for what to build. Don't deviate without discussing.

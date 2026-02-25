@@ -1,5 +1,6 @@
 mod commands;
 
+use std::fs;
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -39,6 +40,10 @@ fn config_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("penny").join("config.toml"))
 }
 
+fn db_path() -> Option<PathBuf> {
+    dirs::home_dir().map(|d| d.join(".local/share/penny/penny.db"))
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
@@ -46,6 +51,12 @@ fn main() -> Result<()> {
         Some(path) => Config::load(&path)?,
         None => Config::default(),
     };
+
+    let db_path = db_path().ok_or_else(|| anyhow::anyhow!("can't determine data directory"))?;
+    if let Some(parent) = db_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let _conn = penny_core::db::open(&db_path)?;
 
     match &cli.command {
         Commands::Import(args) => commands::import::run(args, &config, cli.verbose),
