@@ -67,7 +67,7 @@ penny/
 
 ## Implementation progress
 
-Tracked in `docs/m0-design.md`. Current status: steps 1–9 complete.
+Tracked in `docs/m0-design.md`. M0 complete.
 
 ## Design
 
