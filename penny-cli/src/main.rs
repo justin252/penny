@@ -56,11 +56,11 @@ fn main() -> Result<()> {
     if let Some(parent) = db_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let _conn = penny_core::db::open(&db_path)?;
+    let conn = penny_core::db::open(&db_path)?;
 
     match &cli.command {
-        Commands::Import(args) => commands::import::run(args, &config, cli.verbose),
-        Commands::Spending(args) => commands::spending::run(args, &config, cli.verbose),
-        Commands::Balance(args) => commands::balance::run(args, &config, cli.verbose),
+        Commands::Import(args) => commands::import::run(args, &config, &conn),
+        Commands::Spending(args) => commands::spending::run(args, &config, &conn),
+        Commands::Balance(args) => commands::balance::run(args, &config, &conn),
     }
 }
