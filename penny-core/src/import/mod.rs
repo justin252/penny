@@ -1,10 +1,16 @@
 pub mod formats;
 
+use std::collections::HashMap;
 use std::io::Read;
 
 use chrono::NaiveDate;
+use rusqlite::Connection;
 use rust_decimal::Decimal;
+use sha2::{Digest, Sha256};
 
+use crate::categorize::categorize;
+use crate::config::CategorizeRule;
+use crate::db;
 use crate::error::PennyError;
 use crate::models::transaction::RawTransaction;
 
@@ -124,6 +130,122 @@ pub fn parse_csv(
     }
 
     Ok(transactions)
+}
+
+#[derive(Debug)]
+pub struct ImportResult {
+    pub imported: usize,
+    pub skipped: usize,
+    pub uncategorized: usize,
+    pub date_range: Option<(NaiveDate, NaiveDate)>,
+}
+
+/// Import transactions from parsed CSV data into the database.
+pub fn import_transactions(
+    conn: &Connection,
+    transactions: &[RawTransaction],
+    account_id: i64,
+    config_rules: &[CategorizeRule],
+    schema: &FormatSchema,
+) -> Result<ImportResult, PennyError> {
+    let mut imported = 0;
+    let mut skipped = 0;
+    let mut uncategorized = 0;
+    let mut min_date: Option<NaiveDate> = None;
+    let mut max_date: Option<NaiveDate> = None;
+
+    // Compute sequence numbers for hash stability: group by (date, amount, description)
+    let sequences = compute_sequences(transactions);
+
+    for (i, txn) in transactions.iter().enumerate() {
+        // Categorize
+        let category_path = categorize(
+            &txn.description,
+            txn.bank_category.as_deref(),
+            config_rules,
+            &schema.category_mapping,
+        );
+
+        let category_id = if category_path == "Uncategorized" {
+            uncategorized += 1;
+            None
+        } else {
+            Some(db::categories::ensure_category(conn, &category_path)?)
+        };
+
+        // Compute import hash
+        let hash = compute_hash(account_id, txn, sequences[i], txn.reference.as_deref());
+
+        // Insert (dedup via hash)
+        let date_str = txn.date.format("%Y-%m-%d").to_string();
+        let amount_str = txn.amount.to_string();
+        let inserted = db::transactions::insert_transaction(
+            conn,
+            &db::transactions::InsertTransaction {
+                account_id,
+                date: &date_str,
+                amount: &amount_str,
+                description: &txn.description,
+                bank_category: txn.bank_category.as_deref(),
+                category_id,
+                import_hash: &hash,
+            },
+        )?;
+
+        if inserted {
+            imported += 1;
+            min_date = Some(min_date.map_or(txn.date, |d: NaiveDate| d.min(txn.date)));
+            max_date = Some(max_date.map_or(txn.date, |d: NaiveDate| d.max(txn.date)));
+        } else {
+            skipped += 1;
+        }
+    }
+
+    let date_range = min_date.zip(max_date);
+    Ok(ImportResult {
+        imported,
+        skipped,
+        uncategorized,
+        date_range,
+    })
+}
+
+/// Compute sequence numbers for transactions within each (date, amount, description) group.
+/// Used for hash stability — identical transactions on the same day get different sequence numbers.
+fn compute_sequences(transactions: &[RawTransaction]) -> Vec<u32> {
+    let mut counts: HashMap<(NaiveDate, String, String), u32> = HashMap::new();
+    transactions
+        .iter()
+        .map(|txn| {
+            let key = (txn.date, txn.amount.to_string(), txn.description.clone());
+            let seq = counts.entry(key).or_insert(0);
+            *seq += 1;
+            *seq
+        })
+        .collect()
+}
+
+/// SHA256(account_id|date|amount|description|sequence_or_reference)
+fn compute_hash(
+    account_id: i64,
+    txn: &RawTransaction,
+    sequence: u32,
+    reference: Option<&str>,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(account_id.to_string().as_bytes());
+    hasher.update(b"|");
+    hasher.update(txn.date.format("%Y-%m-%d").to_string().as_bytes());
+    hasher.update(b"|");
+    hasher.update(txn.amount.to_string().as_bytes());
+    hasher.update(b"|");
+    hasher.update(txn.description.as_bytes());
+    hasher.update(b"|");
+    match reference {
+        Some(r) => hasher.update(r.as_bytes()),
+        None => hasher.update(sequence.to_string().as_bytes()),
+    }
+    format!("{:x}", hasher.finalize())
 }
 
 /// Resolve a format name to a FormatSchema. Config overrides built-in.
@@ -387,5 +509,159 @@ amount_sign = "wrong"
             PennyError::Import(msg) => assert!(msg.contains("wrong")),
             other => panic!("expected Import error, got: {other:?}"),
         }
+    }
+
+    // --- Hashing tests ---
+
+    #[test]
+    fn hash_deterministic() {
+        let txn = RawTransaction {
+            date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            amount: Decimal::new(-4250, 2),
+            description: "Coffee".to_string(),
+            bank_category: None,
+            reference: None,
+        };
+        let h1 = compute_hash(1, &txn, 1, None);
+        let h2 = compute_hash(1, &txn, 1, None);
+        assert_eq!(h1, h2);
+    }
+
+    #[test]
+    fn hash_differs_by_sequence() {
+        let txn = RawTransaction {
+            date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            amount: Decimal::new(-4250, 2),
+            description: "Coffee".to_string(),
+            bank_category: None,
+            reference: None,
+        };
+        let h1 = compute_hash(1, &txn, 1, None);
+        let h2 = compute_hash(1, &txn, 2, None);
+        assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn hash_uses_reference_over_sequence() {
+        let txn = RawTransaction {
+            date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            amount: Decimal::new(-4250, 2),
+            description: "Coffee".to_string(),
+            bank_category: None,
+            reference: Some("REF123".to_string()),
+        };
+        // Same reference with different sequences → same hash
+        let h1 = compute_hash(1, &txn, 1, Some("REF123"));
+        let h2 = compute_hash(1, &txn, 2, Some("REF123"));
+        assert_eq!(h1, h2);
+    }
+
+    #[test]
+    fn sequence_assignment() {
+        let txns = vec![
+            RawTransaction {
+                date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+                amount: Decimal::new(-450, 2),
+                description: "Coffee".to_string(),
+                bank_category: None,
+                reference: None,
+            },
+            RawTransaction {
+                date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+                amount: Decimal::new(-450, 2),
+                description: "Coffee".to_string(),
+                bank_category: None,
+                reference: None,
+            },
+            RawTransaction {
+                date: NaiveDate::from_ymd_opt(2026, 1, 16).unwrap(),
+                amount: Decimal::new(-450, 2),
+                description: "Coffee".to_string(),
+                bank_category: None,
+                reference: None,
+            },
+        ];
+        let seqs = compute_sequences(&txns);
+        assert_eq!(seqs, vec![1, 2, 1]); // Two identical on 1/15, one on 1/16
+    }
+
+    // --- Import integration tests ---
+
+    #[test]
+    fn import_basic() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        db::init_db(&conn).unwrap();
+        let acct_id = db::accounts::ensure_account(&conn, "Test", Some("credit")).unwrap();
+
+        let txns = vec![
+            RawTransaction {
+                date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+                amount: Decimal::new(-4250, 2),
+                description: "COFFEE SHOP".to_string(),
+                bank_category: Some("Restaurant-Café".to_string()),
+                reference: None,
+            },
+            RawTransaction {
+                date: NaiveDate::from_ymd_opt(2026, 1, 16).unwrap(),
+                amount: Decimal::new(-8733, 2),
+                description: "GROCERY STORE".to_string(),
+                bank_category: Some("Merchandise & Supplies-Groceries".to_string()),
+                reference: None,
+            },
+        ];
+
+        let schema = formats::amex();
+        let result = import_transactions(&conn, &txns, acct_id, &[], &schema).unwrap();
+        assert_eq!(result.imported, 2);
+        assert_eq!(result.skipped, 0);
+        assert_eq!(result.uncategorized, 0);
+        assert_eq!(
+            result.date_range,
+            Some((
+                NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 1, 16).unwrap()
+            ))
+        );
+    }
+
+    #[test]
+    fn import_dedup_on_reimport() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        db::init_db(&conn).unwrap();
+        let acct_id = db::accounts::ensure_account(&conn, "Test", Some("credit")).unwrap();
+
+        let txns = vec![RawTransaction {
+            date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            amount: Decimal::new(-4250, 2),
+            description: "COFFEE".to_string(),
+            bank_category: None,
+            reference: None,
+        }];
+
+        let schema = test_schema();
+        import_transactions(&conn, &txns, acct_id, &[], &schema).unwrap();
+        let result = import_transactions(&conn, &txns, acct_id, &[], &schema).unwrap();
+        assert_eq!(result.imported, 0);
+        assert_eq!(result.skipped, 1);
+    }
+
+    #[test]
+    fn import_uncategorized_counted() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        db::init_db(&conn).unwrap();
+        let acct_id = db::accounts::ensure_account(&conn, "Test", Some("credit")).unwrap();
+
+        let txns = vec![RawTransaction {
+            date: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            amount: Decimal::new(-4250, 2),
+            description: "RANDOM".to_string(),
+            bank_category: None,
+            reference: None,
+        }];
+
+        let schema = test_schema(); // no category mappings
+        let result = import_transactions(&conn, &txns, acct_id, &[], &schema).unwrap();
+        assert_eq!(result.imported, 1);
+        assert_eq!(result.uncategorized, 1);
     }
 }
