@@ -41,7 +41,7 @@ fn config_path() -> Option<PathBuf> {
 }
 
 fn db_path() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|d| d.join("penny").join("penny.db"))
+    dirs::home_dir().map(|d| d.join(".local/share/penny/penny.db"))
 }
 
 fn main() -> Result<()> {

@@ -388,7 +388,7 @@ Each step compiles and is independently testable. TDD where natural: write tests
 
 ### Database
 
-- **Location:** `~/.local/share/penny/penny.db` (XDG data dir via `dirs` crate). Created on first run.
+- **Location:** `~/.local/share/penny/penny.db`. Created on first run.
 - **Schema init:** `CREATE TABLE IF NOT EXISTS` on connect. No versioned migrations for M0.
 - **Dev reset:** `rm ~/.local/share/penny/penny.db` — fresh start on next run.
 - **Inspect:** `sqlite3 ~/.local/share/penny/penny.db` — query tables, verify data.

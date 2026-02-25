@@ -76,6 +76,8 @@ penny/
 - **Config:** TOML (`~/.config/penny/config.toml`)
 - **Data:** `~/.local/share/penny/penny.db`
 
+> **Note:** M0 diverged from this vision on some tech choices — `rusqlite` (sync) instead of `sqlx` (async), `FormatSchema` struct + generic parser instead of `trait BankParser`. These are M0 simplifications; async/trait-based design may return in later milestones. See `docs/m0-design.md` for what was actually built.
+
 ### Data flow
 ```mermaid
 graph TD
