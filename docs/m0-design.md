@@ -373,14 +373,14 @@ Each step compiles and is independently testable. TDD where natural: write tests
 - [x] **4. Config loading** — serde, `?` operator, Result *(test-first)* ([#9](https://github.com/justin252/penny/pull/9))
 - [x] **5. SQLite + schema init** — rusqlite, SQL, error handling ([#10](https://github.com/justin252/penny/pull/10))
 - [x] **6. Category seeding** — string processing, SQL *(test-first)* ([#11](https://github.com/justin252/penny/pull/11))
-- [x] **7a. FormatSchema types + `parse_csv()`** — structs, enums, generics *(test-first)* ([#12](https://github.com/justin252/penny/pull/12))
-- [x] **7b. Built-in amex schema in `formats.rs`** — module organization ([#12](https://github.com/justin252/penny/pull/12))
-- [x] **7c. `resolve_format()` + config deserialization** — serde, HashMap *(test-first)* ([#12](https://github.com/justin252/penny/pull/12))
-- [x] **8. Categorization engine** — borrowing, slices *(test-first)* ([#13](https://github.com/justin252/penny/pull/13))
-- [x] **9. Import command** — integration, hashing *(test-first)* ([#14](https://github.com/justin252/penny/pull/14))
-- [x] **10. Spending command** — SQL joins, aggregation *(test-first)* ([#15](https://github.com/justin252/penny/pull/15))
-- [x] **11. Balance command** — SQL aggregation, formatting *(test-first)* ([#16](https://github.com/justin252/penny/pull/16))
-- [x] **12. Polish** — integration tests, clippy, fmt ([#17](https://github.com/justin252/penny/pull/17))
+- [ ] **7a. FormatSchema types + `parse_csv()`** — structs, enums, generics *(test-first)*
+- [ ] **7b. Built-in amex schema in `formats.rs`** — module organization
+- [ ] **7c. `resolve_format()` + config deserialization** — serde, HashMap *(test-first)*
+- [ ] **8. Categorization engine** — borrowing, slices *(test-first)*
+- [ ] **9. Import command** — integration, hashing *(test-first)*
+- [ ] **10. Spending command** — SQL joins, aggregation *(test-first)*
+- [ ] **11. Balance command** — SQL aggregation, formatting *(test-first)*
+- [ ] **12. Polish** — integration tests, clippy, fmt
 
 ---
 

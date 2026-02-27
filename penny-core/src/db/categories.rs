@@ -8,18 +8,7 @@ use crate::error::PennyError;
 /// "Food > Restaurants > Bar & Café" creates three rows:
 ///   Food (parent=NULL), Restaurants (parent=Food), Bar & Café (parent=Restaurants)
 pub fn ensure_category(conn: &Connection, full_path: &str) -> Result<i64, PennyError> {
-    let trimmed = full_path.trim();
-    if trimmed.is_empty() {
-        return Err(PennyError::Import("empty category path".to_string()));
-    }
-    let parts: Vec<&str> = trimmed.split(" > ").collect();
-    for part in &parts {
-        if part.trim().is_empty() {
-            return Err(PennyError::Import(format!(
-                "category path has empty segment: '{full_path}'"
-            )));
-        }
-    }
+    let parts: Vec<&str> = full_path.split(" > ").collect();
     let mut parent_id: Option<i64> = None;
     let mut current_path = String::new();
 
@@ -139,36 +128,6 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM categories", [], |row| row.get(0))
             .unwrap();
         assert_eq!(total, 3); // Food, Restaurants, Groceries
-    }
-
-    #[test]
-    fn rejects_empty_path() {
-        let conn = setup();
-        let err = ensure_category(&conn, "").unwrap_err();
-        match err {
-            crate::error::PennyError::Import(msg) => assert!(msg.contains("empty")),
-            other => panic!("expected Import error, got: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn rejects_empty_segment() {
-        let conn = setup();
-        let err = ensure_category(&conn, "Food >  > Restaurants").unwrap_err();
-        match err {
-            crate::error::PennyError::Import(msg) => assert!(msg.contains("empty segment")),
-            other => panic!("expected Import error, got: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn rejects_whitespace_only() {
-        let conn = setup();
-        let err = ensure_category(&conn, "   ").unwrap_err();
-        match err {
-            crate::error::PennyError::Import(msg) => assert!(msg.contains("empty")),
-            other => panic!("expected Import error, got: {other:?}"),
-        }
     }
 
     #[test]
