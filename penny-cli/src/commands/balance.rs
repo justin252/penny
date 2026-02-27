@@ -1,7 +1,7 @@
 use clap::Args;
 use penny_core::config::Config;
 use penny_core::db::balance::query_balances;
-use rusqlite::Connection;
+use penny_core::db::Connection;
 use rust_decimal::Decimal;
 
 #[derive(Args)]

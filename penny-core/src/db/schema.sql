@@ -47,3 +47,17 @@ CREATE TABLE IF NOT EXISTS balance_snapshots (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(account_id, date)
 );
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id             INTEGER PRIMARY KEY,
+    merchant       TEXT NOT NULL,
+    category_id    INTEGER REFERENCES categories(id),
+    amount         TEXT NOT NULL,
+    frequency      TEXT NOT NULL,
+    last_seen      TEXT NOT NULL,
+    next_expected  TEXT,
+    status         TEXT NOT NULL DEFAULT 'active',
+    confidence     REAL NOT NULL,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status);

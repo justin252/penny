@@ -1,7 +1,7 @@
 use clap::Args;
 use penny_core::config::Config;
 use penny_core::db::spending::{query_spending, spending_total};
-use rusqlite::Connection;
+use penny_core::db::Connection;
 use rust_decimal::Decimal;
 
 #[derive(Args)]

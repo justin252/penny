@@ -1,6 +1,9 @@
 use rusqlite::Connection;
+use rust_decimal::Decimal;
+use std::str::FromStr;
 
 use crate::error::PennyError;
+use crate::models::transaction::Transaction;
 
 pub struct InsertTransaction<'a> {
     pub account_id: i64,
@@ -33,6 +36,64 @@ pub fn insert_transaction(conn: &Connection, txn: &InsertTransaction) -> Result<
         Ok(_) => Ok(true),
         Err(e) => Err(PennyError::Db(e)),
     }
+}
+
+/// Fetch all transactions from the database, ordered by date.
+pub fn all_transactions(conn: &Connection) -> Result<Vec<Transaction>, PennyError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, account_id, date, amount, description, bank_category, \
+         category_id, notes, import_hash FROM transactions ORDER BY date",
+    )?;
+
+    let rows = stmt.query_map([], |row| {
+        let amount_str: String = row.get(3)?;
+        let date_str: String = row.get(2)?;
+        Ok(TransactionRow {
+            id: row.get(0)?,
+            account_id: row.get(1)?,
+            date_str,
+            amount_str,
+            description: row.get(4)?,
+            bank_category: row.get(5)?,
+            category_id: row.get(6)?,
+            notes: row.get(7)?,
+            import_hash: row.get(8)?,
+        })
+    })?;
+
+    let mut txns = Vec::new();
+    for row in rows {
+        let r = row?;
+        let date = chrono::NaiveDate::parse_from_str(&r.date_str, "%Y-%m-%d")
+            .map_err(|e| PennyError::Import(format!("bad date in DB: {e}")))?;
+        let amount = Decimal::from_str(&r.amount_str)
+            .map_err(|e| PennyError::Import(format!("bad amount in DB: {e}")))?;
+
+        txns.push(Transaction {
+            id: r.id,
+            account_id: r.account_id,
+            date,
+            amount,
+            description: r.description,
+            bank_category: r.bank_category,
+            category_id: r.category_id,
+            notes: r.notes,
+            import_hash: r.import_hash,
+        });
+    }
+    Ok(txns)
+}
+
+struct TransactionRow {
+    id: i64,
+    account_id: i64,
+    date_str: String,
+    amount_str: String,
+    description: String,
+    bank_category: Option<String>,
+    category_id: Option<i64>,
+    notes: Option<String>,
+    import_hash: String,
 }
 
 #[cfg(test)]
@@ -157,5 +218,34 @@ mod tests {
             .unwrap();
         assert_eq!(bank_cat.as_deref(), Some("Restaurant-Café"));
         assert!(result_cat_id.is_some());
+    }
+
+    #[test]
+    fn all_transactions_empty() {
+        let (conn, _) = setup();
+        let txns = all_transactions(&conn).unwrap();
+        assert!(txns.is_empty());
+    }
+
+    #[test]
+    fn all_transactions_returns_sorted() {
+        let (conn, acct_id) = setup();
+        conn.execute(
+            "INSERT INTO transactions (account_id, date, amount, description, import_hash) \
+             VALUES (?1, '2025-02-01', '-10.00', 'B Store', 'hash2')",
+            rusqlite::params![acct_id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO transactions (account_id, date, amount, description, import_hash) \
+             VALUES (?1, '2025-01-01', '-5.00', 'A Store', 'hash1')",
+            rusqlite::params![acct_id],
+        )
+        .unwrap();
+
+        let txns = all_transactions(&conn).unwrap();
+        assert_eq!(txns.len(), 2);
+        assert_eq!(txns[0].description, "A Store");
+        assert_eq!(txns[1].description, "B Store");
     }
 }

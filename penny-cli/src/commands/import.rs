@@ -3,8 +3,8 @@ use std::fs::File;
 use clap::Args;
 use penny_core::config::Config;
 use penny_core::db;
+use penny_core::db::Connection;
 use penny_core::import;
-use rusqlite::Connection;
 
 #[derive(Args)]
 pub struct ImportArgs {

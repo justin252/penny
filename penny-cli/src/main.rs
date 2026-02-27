@@ -22,6 +22,8 @@ enum Commands {
     Spending(commands::spending::SpendingArgs),
     /// Show account balances
     Balance(commands::balance::BalanceArgs),
+    /// Show and manage detected subscriptions
+    Subscriptions(commands::subscriptions::SubscriptionsArgs),
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -50,5 +52,6 @@ fn main() -> Result<()> {
         Commands::Import(args) => commands::import::run(args, &config, &conn),
         Commands::Spending(args) => commands::spending::run(args, &config, &conn),
         Commands::Balance(args) => commands::balance::run(args, &config, &conn),
+        Commands::Subscriptions(args) => commands::subscriptions::run(args, &config, &conn),
     }
 }

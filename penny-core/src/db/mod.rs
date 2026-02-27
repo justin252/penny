@@ -2,11 +2,12 @@ pub mod accounts;
 pub mod balance;
 pub mod categories;
 pub mod spending;
+pub mod subscriptions;
 pub mod transactions;
 
 use std::path::Path;
 
-use rusqlite::Connection;
+pub use rusqlite::Connection;
 
 use crate::error::PennyError;
 
@@ -49,6 +50,7 @@ mod tests {
                 "accounts",
                 "balance_snapshots",
                 "categories",
+                "subscriptions",
                 "tags",
                 "transactions"
             ]
@@ -73,6 +75,7 @@ mod tests {
         assert_eq!(
             indexes,
             vec![
+                "idx_subscriptions_status",
                 "idx_transactions_account",
                 "idx_transactions_category",
                 "idx_transactions_date",
