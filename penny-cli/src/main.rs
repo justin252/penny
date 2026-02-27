@@ -12,6 +12,18 @@ use penny_core::config::Config;
 struct Cli {
     #[command(subcommand)]
     command: Commands,
+
+    /// Verbose output
+    #[arg(long, short, global = true)]
+    verbose: bool,
+
+    /// Suppress non-essential output
+    #[arg(long, short, global = true, conflicts_with = "verbose")]
+    quiet: bool,
+
+    /// Output as JSON
+    #[arg(long, global = true)]
+    json: bool,
 }
 
 #[derive(Subcommand)]
@@ -44,11 +56,11 @@ fn main() -> Result<()> {
     if let Some(parent) = db_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let conn = penny_core::db::open(&db_path)?;
+    let _conn = penny_core::db::open(&db_path)?;
 
     match &cli.command {
-        Commands::Import(args) => commands::import::run(args, &config, &conn),
-        Commands::Spending(args) => commands::spending::run(args, &config, &conn),
-        Commands::Balance(args) => commands::balance::run(args, &config, &conn),
+        Commands::Import(args) => commands::import::run(args, &config, cli.verbose),
+        Commands::Spending(args) => commands::spending::run(args, &config, cli.verbose),
+        Commands::Balance(args) => commands::balance::run(args, &config, cli.verbose),
     }
 }
