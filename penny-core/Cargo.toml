@@ -5,8 +5,10 @@ edition = "2021"
 
 [dependencies]
 chrono = "0.4"
+csv = "1"
 rust_decimal = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
 thiserror = "2"
 toml = "0.8"
