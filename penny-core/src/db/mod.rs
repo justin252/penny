@@ -6,7 +6,7 @@ pub mod transactions;
 
 use std::path::Path;
 
-use rusqlite::Connection;
+pub use rusqlite::Connection;
 
 use crate::error::PennyError;
 
@@ -49,6 +49,8 @@ mod tests {
                 "accounts",
                 "balance_snapshots",
                 "categories",
+                "people",
+                "splits",
                 "tags",
                 "transactions"
             ]
@@ -73,6 +75,8 @@ mod tests {
         assert_eq!(
             indexes,
             vec![
+                "idx_splits_person",
+                "idx_splits_settled",
                 "idx_transactions_account",
                 "idx_transactions_category",
                 "idx_transactions_date",

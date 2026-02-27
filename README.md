@@ -26,6 +26,13 @@ penny spending --category Food
 # View account balances
 penny balance
 penny balance --account "Amex Gold"
+
+# Split a transaction with friends
+penny split 42 --with alice,bob
+penny split 42 --with alice,bob --amounts 15.00,20.00
+penny splits summary
+penny splits detail --person alice
+penny settle alice
 ```
 
 ## Local development
@@ -71,5 +78,5 @@ Tracked in `docs/m0-design.md`. M0 complete.
 
 ## Design
 
-- `DESIGN.md` — vision, architecture, milestone roadmap
-- `docs/m0-design.md` — M0 implementation plan and verification steps
+- `DESIGN.md` – vision, architecture, milestone roadmap
+- `docs/m0-design.md` – M0 implementation plan and verification steps

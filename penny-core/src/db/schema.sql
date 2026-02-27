@@ -47,3 +47,23 @@ CREATE TABLE IF NOT EXISTS balance_snapshots (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(account_id, date)
 );
+
+CREATE TABLE IF NOT EXISTS people (
+    id            INTEGER PRIMARY KEY,
+    name          TEXT NOT NULL UNIQUE,
+    venmo_handle  TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS splits (
+    id             INTEGER PRIMARY KEY,
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id),
+    person_id      INTEGER NOT NULL REFERENCES people(id),
+    amount         TEXT NOT NULL,
+    settled        INTEGER NOT NULL DEFAULT 0,
+    settled_at     TEXT,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(transaction_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_splits_person ON splits(person_id);
+CREATE INDEX IF NOT EXISTS idx_splits_settled ON splits(settled);

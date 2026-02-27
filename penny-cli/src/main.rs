@@ -22,6 +22,12 @@ enum Commands {
     Spending(commands::spending::SpendingArgs),
     /// Show account balances
     Balance(commands::balance::BalanceArgs),
+    /// Split a transaction with other people
+    Split(commands::split::SplitArgs),
+    /// View split summaries and details
+    Splits(commands::splits::SplitsArgs),
+    /// Settle splits with a person
+    Settle(commands::settle::SettleArgs),
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -50,5 +56,8 @@ fn main() -> Result<()> {
         Commands::Import(args) => commands::import::run(args, &config, &conn),
         Commands::Spending(args) => commands::spending::run(args, &config, &conn),
         Commands::Balance(args) => commands::balance::run(args, &config, &conn),
+        Commands::Split(args) => commands::split::run(args, &config, &conn),
+        Commands::Splits(args) => commands::splits::run(args, &config, &conn),
+        Commands::Settle(args) => commands::settle::run(args, &config, &conn),
     }
 }
