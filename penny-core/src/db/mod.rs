@@ -1,6 +1,8 @@
 pub mod accounts;
 pub mod balance;
+pub mod budgets;
 pub mod categories;
+pub mod goals;
 pub mod spending;
 pub mod transactions;
 
@@ -48,7 +50,9 @@ mod tests {
             vec![
                 "accounts",
                 "balance_snapshots",
+                "budgets",
                 "categories",
+                "goals",
                 "tags",
                 "transactions"
             ]

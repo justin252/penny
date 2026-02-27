@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use penny_core::categorize::categorize;
 use penny_core::config::Config;
 use penny_core::db;
@@ -149,4 +150,88 @@ amount_sign = "standard"
     let txns = import::parse_csv(csv.as_bytes(), &schema).unwrap();
     assert_eq!(txns.len(), 1);
     assert_eq!(txns[0].amount, Decimal::new(-4250, 2));
+}
+
+#[test]
+fn import_then_budget_status() {
+    let conn = setup();
+    let schema = formats::amex();
+    let config = Config::default();
+
+    let csv = "\
+Date,Description,Amount,Extended Details,Appears On Your Statement As,Address,City/State,Zip Code,Country,Reference,Category\n\
+02/01/2026,COFFEE SHOP,4.50,,,,,,,,Restaurant-Café\n\
+02/05/2026,GROCERY STORE,87.33,,,,,,,,Merchandise & Supplies-Groceries\n\
+02/10/2026,UBER RIDE,23.45,,,,,,,,Transportation-Ride Share\n\
+02/15/2026,DINNER OUT,45.00,,,,,,,,Restaurant-Bar & Café\n";
+
+    let transactions = import::parse_csv(csv.as_bytes(), &schema).unwrap();
+    let acct_id = db::accounts::ensure_account(&conn, "Amex Gold", Some("credit")).unwrap();
+    import::import_transactions(
+        &conn,
+        &transactions,
+        acct_id,
+        &config.categorize.rules,
+        &schema,
+    )
+    .unwrap();
+
+    // Set budgets
+    db::budgets::create_budget(&conn, "Food", "monthly", Decimal::new(200, 0), 0.8).unwrap();
+    db::budgets::create_budget(&conn, "Transport", "monthly", Decimal::new(50, 0), 0.8).unwrap();
+
+    // Check budget status
+    let statuses = db::budgets::query_budget_status(&conn, "2026-02").unwrap();
+    assert_eq!(statuses.len(), 2);
+
+    // Food: coffee(4.50) + grocery(87.33) + dinner(45.00) = 136.83
+    let food = statuses.iter().find(|s| s.category_path == "Food").unwrap();
+    assert_eq!(food.spent, Decimal::new(13683, 2));
+    assert!(!food.over_budget);
+
+    // Transport: uber(23.45), budget 50 => under budget
+    let transport = statuses
+        .iter()
+        .find(|s| s.category_path == "Transport")
+        .unwrap();
+    assert_eq!(transport.spent, Decimal::new(2345, 2));
+    assert!(!transport.over_budget);
+}
+
+#[test]
+fn goal_lifecycle() {
+    let conn = setup();
+    let today = NaiveDate::from_ymd_opt(2026, 2, 27).unwrap();
+    let deadline = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+
+    let acct = db::accounts::ensure_account(&conn, "Savings", Some("savings")).unwrap();
+
+    // Create goal
+    let id = db::goals::create_goal(
+        &conn,
+        "Emergency Fund",
+        Decimal::new(10000, 0),
+        Some(deadline),
+        Some(acct),
+    )
+    .unwrap();
+
+    // Add savings over time
+    db::goals::update_goal_amount(&conn, id, Decimal::new(2500, 0)).unwrap();
+    db::goals::update_goal_amount(&conn, id, Decimal::new(1000, 0)).unwrap();
+
+    // Check progress
+    let goals = db::goals::query_goals(&conn, Some("active"), today).unwrap();
+    assert_eq!(goals.len(), 1);
+    let g = &goals[0];
+    assert_eq!(g.current, Decimal::new(3500, 0));
+    assert_eq!(g.remaining, Decimal::new(6500, 0));
+    assert!(g.percent_complete > 34.0 && g.percent_complete < 36.0);
+    assert!(g.days_left.unwrap() > 0);
+    assert!(g.required_per_month.is_some());
+
+    // Complete goal
+    db::goals::update_goal_status(&conn, id, "completed").unwrap();
+    let active = db::goals::query_goals(&conn, Some("active"), today).unwrap();
+    assert!(active.is_empty());
 }

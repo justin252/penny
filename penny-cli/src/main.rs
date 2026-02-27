@@ -22,6 +22,10 @@ enum Commands {
     Spending(commands::spending::SpendingArgs),
     /// Show account balances
     Balance(commands::balance::BalanceArgs),
+    /// Manage budgets and view budget status
+    Budget(commands::budget::BudgetArgs),
+    /// Manage savings goals
+    Goal(commands::goal::GoalArgs),
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -50,5 +54,7 @@ fn main() -> Result<()> {
         Commands::Import(args) => commands::import::run(args, &config, &conn),
         Commands::Spending(args) => commands::spending::run(args, &config, &conn),
         Commands::Balance(args) => commands::balance::run(args, &config, &conn),
+        Commands::Budget(args) => commands::budget::run(args, &conn),
+        Commands::Goal(args) => commands::goal::run(args, &conn),
     }
 }
