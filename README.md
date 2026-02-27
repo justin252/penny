@@ -71,5 +71,7 @@ Tracked in `docs/m0-design.md`. M0 complete.
 
 ## Design
 
-- `DESIGN.md` — vision, architecture, milestone roadmap
-- `docs/m0-design.md` — M0 implementation plan and verification steps
+- `DESIGN.md` – original vision, architecture, full milestone roadmap (M0–M13)
+- `DESIGN-v2.md` – reordered milestones (M1–M8), updated architecture, execution plan
+- `docs/m0-design.md` – M0 implementation spec (complete)
+- `plans/` – per-milestone plans with schema, types, steps, verification
