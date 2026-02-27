@@ -6,4 +6,6 @@ pub enum PennyError {
     Import(String),
     #[error("config error: {0}")]
     Config(String),
+    #[error("{0}")]
+    Reimbursement(String),
 }

@@ -47,3 +47,17 @@ CREATE TABLE IF NOT EXISTS balance_snapshots (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(account_id, date)
 );
+
+CREATE TABLE IF NOT EXISTS reimbursements (
+    id             INTEGER PRIMARY KEY,
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id),
+    receipt_path   TEXT,
+    owed_by        TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'flagged',
+    submitted_at   TEXT,
+    reimbursed_at  TEXT,
+    notes          TEXT,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(transaction_id)
+);
+CREATE INDEX IF NOT EXISTS idx_reimbursements_status ON reimbursements(status);

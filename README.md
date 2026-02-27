@@ -26,6 +26,13 @@ penny spending --category Food
 # View account balances
 penny balance
 penny balance --account "Amex Gold"
+
+# Track reimbursements (M2)
+penny reimburse flag 42 --owed-by "Employer" --receipt receipt.pdf
+penny reimburse submit 1
+penny reimburse done 1
+penny reimburse status
+penny reimburse list --status flagged
 ```
 
 ## Local development
@@ -71,5 +78,5 @@ Tracked in `docs/m0-design.md`. M0 complete.
 
 ## Design
 
-- `DESIGN.md` — vision, architecture, milestone roadmap
-- `docs/m0-design.md` — M0 implementation plan and verification steps
+- `DESIGN.md` – vision, architecture, milestone roadmap
+- `docs/m0-design.md` – M0 implementation plan and verification steps
