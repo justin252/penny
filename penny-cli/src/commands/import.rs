@@ -1,9 +1,11 @@
-use std::fs::File;
+use std::fs;
+use std::io::BufReader;
 
 use clap::Args;
 use penny_core::config::Config;
 use penny_core::db;
 use penny_core::import;
+use penny_core::import::formats;
 use rusqlite::Connection;
 
 #[derive(Args)]
@@ -11,7 +13,7 @@ pub struct ImportArgs {
     /// CSV file to import
     pub file: String,
 
-    /// Bank format name
+    /// Bank format name (auto-detected if omitted)
     #[arg(long)]
     pub format: Option<String>,
 
@@ -29,16 +31,13 @@ pub struct ImportArgs {
 }
 
 pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Result<()> {
-    // Resolve format name
-    let format_name = args
-        .format
-        .as_deref()
-        .or(config.default_format.as_deref())
-        .ok_or_else(|| {
-            anyhow::anyhow!("no format specified — use --format or set default_format in config")
-        })?;
+    // Resolve format: explicit flag > config default > auto-detect from headers
+    let schema = match args.format.as_deref().or(config.default_format.as_deref()) {
+        Some(name) => import::resolve_format(name, config)?,
+        None => auto_detect_format(&args.file)?,
+    };
 
-    let schema = import::resolve_format(format_name, config)?;
+    eprintln!("Detected format: {}", schema.name);
 
     // Resolve account name
     let account_name = args
@@ -46,13 +45,16 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
         .as_deref()
         .or(config.default_account.as_deref())
         .ok_or_else(|| {
-            anyhow::anyhow!("no account specified — use --account or set default_account in config")
+            anyhow::anyhow!(
+                "no account specified -- use --account or set default_account in config"
+            )
         })?;
 
     // Parse CSV
-    let file =
-        File::open(&args.file).map_err(|e| anyhow::anyhow!("can't read '{}': {e}", args.file))?;
-    let transactions = import::parse_csv(file, &schema)?;
+    let file = fs::File::open(&args.file)
+        .map_err(|e| anyhow::anyhow!("can't read '{}': {e}", args.file))?;
+    let parse_result = import::parse_csv(BufReader::new(file), &schema)?;
+    let transactions = parse_result.transactions;
 
     if transactions.is_empty() {
         println!("No transactions found in '{}'", args.file);
@@ -68,6 +70,9 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
         ) {
             println!("Date range: {min} to {max}");
         }
+        if let Some(bal) = parse_result.ending_balance {
+            println!("Ending balance: {bal}");
+        }
         return Ok(());
     }
 
@@ -75,7 +80,7 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
     let account_id =
         db::accounts::ensure_account(conn, account_name, args.account_type.as_deref())?;
 
-    // Import
+    // Import transactions
     let result = import::import_transactions(
         conn,
         &transactions,
@@ -83,6 +88,17 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
         &config.categorize.rules,
         &schema,
     )?;
+
+    // Upsert balance snapshot
+    if let Some((_, end_date)) = result.date_range {
+        let date_str = end_date.format("%Y-%m-%d").to_string();
+        let balance = if let Some(bal) = parse_result.ending_balance {
+            bal
+        } else {
+            db::balance::compute_account_balance(conn, account_id)?
+        };
+        db::balance::upsert_snapshot(conn, account_id, &date_str, balance)?;
+    }
 
     // Output
     println!(
@@ -100,4 +116,36 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
     );
 
     Ok(())
+}
+
+/// Auto-detect format by reading the first line of the CSV for headers.
+fn auto_detect_format(path: &str) -> anyhow::Result<import::FormatSchema> {
+    let content =
+        fs::read_to_string(path).map_err(|e| anyhow::anyhow!("can't read '{}': {e}", path))?;
+
+    // Try first line as headers
+    if let Some(first_line) = content.lines().next() {
+        let headers: Vec<&str> = first_line
+            .split(',')
+            .map(|s| s.trim().trim_matches('"'))
+            .collect();
+        if let Some(schema) = formats::detect_format(&headers) {
+            return Ok(schema);
+        }
+    }
+
+    // Try scanning for header row (preamble case)
+    for line in content.lines() {
+        let headers: Vec<&str> = line
+            .split(',')
+            .map(|s| s.trim().trim_matches('"'))
+            .collect();
+        if let Some(schema) = formats::detect_format(&headers) {
+            return Ok(schema);
+        }
+    }
+
+    Err(anyhow::anyhow!(
+        "can't auto-detect format -- use --format to specify one"
+    ))
 }

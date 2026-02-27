@@ -30,12 +30,15 @@ pub struct ColumnMapping {
     pub description: String,
     pub category: Option<String>,
     pub reference: Option<String>,
+    pub credit: Option<String>,
+    pub balance: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AmountSign {
     Standard,
     FlipSign,
+    SplitColumns,
 }
 
 #[derive(Debug, Clone)]
@@ -45,15 +48,27 @@ pub struct CategoryMap {
     pub subcategory_delimiter: Option<String>,
 }
 
-pub fn parse_csv(
-    reader: impl Read,
-    schema: &FormatSchema,
-) -> Result<Vec<RawTransaction>, PennyError> {
-    let mut csv_reader = csv::Reader::from_reader(reader);
-    let headers = csv_reader
+#[derive(Debug)]
+pub struct ParseResult {
+    pub transactions: Vec<RawTransaction>,
+    pub ending_balance: Option<Decimal>,
+}
+
+pub fn parse_csv(reader: impl Read, schema: &FormatSchema) -> Result<ParseResult, PennyError> {
+    let mut csv_reader = csv::ReaderBuilder::new().flexible(true).from_reader(reader);
+
+    // Preamble skipping: if headers don't contain expected date column,
+    // scan rows until we find one that does.
+    let raw_headers = csv_reader
         .headers()
         .map_err(|e| PennyError::Import(format!("failed to read CSV headers: {e}")))?
         .clone();
+
+    let (headers, preamble_records) = if raw_headers.iter().any(|h| h == schema.columns.date) {
+        (raw_headers, vec![])
+    } else {
+        skip_preamble(&mut csv_reader, &schema.columns.date)?
+    };
 
     let date_idx = find_column(&headers, &schema.columns.date)?;
     let amount_idx = find_column(&headers, &schema.columns.amount)?;
@@ -70,34 +85,68 @@ pub fn parse_csv(
         .as_ref()
         .map(|c| find_column(&headers, c))
         .transpose()?;
+    let credit_idx = schema
+        .columns
+        .credit
+        .as_ref()
+        .map(|c| find_column(&headers, c))
+        .transpose()?;
+    let balance_idx = schema
+        .columns
+        .balance
+        .as_ref()
+        .map(|c| find_column(&headers, c))
+        .transpose()?;
 
     let mut transactions = Vec::new();
+    let mut last_balance: Option<Decimal> = None;
 
-    for (row_num, result) in csv_reader.records().enumerate() {
+    // Process any records that came after the real header row during preamble skip
+    let records_iter: Box<dyn Iterator<Item = Result<csv::StringRecord, csv::Error>>> =
+        if preamble_records.is_empty() {
+            Box::new(csv_reader.records())
+        } else {
+            Box::new(
+                preamble_records
+                    .into_iter()
+                    .map(Ok)
+                    .chain(csv_reader.records()),
+            )
+        };
+
+    for (row_num, result) in records_iter.enumerate() {
         let record = result
             .map_err(|e| PennyError::Import(format!("failed to read row {}: {e}", row_num + 2)))?;
 
         let date_str = record.get(date_idx).ok_or_else(|| {
             PennyError::Import(format!("row {}: missing date column", row_num + 2))
         })?;
-        let date = NaiveDate::parse_from_str(date_str, &schema.date_format).map_err(|e| {
-            PennyError::Import(format!(
-                "row {}: can't parse date '{}': {e}",
-                row_num + 2,
-                date_str
-            ))
-        })?;
+        let date =
+            NaiveDate::parse_from_str(date_str.trim(), &schema.date_format).map_err(|e| {
+                PennyError::Import(format!(
+                    "row {}: can't parse date '{}': {e}",
+                    row_num + 2,
+                    date_str
+                ))
+            })?;
 
-        let amount_str = record.get(amount_idx).ok_or_else(|| {
-            PennyError::Import(format!("row {}: missing amount column", row_num + 2))
-        })?;
-        let mut amount: Decimal = amount_str.parse().map_err(|e| {
-            PennyError::Import(format!(
-                "row {}: can't parse amount '{}': {e}",
-                row_num + 2,
-                amount_str
-            ))
-        })?;
+        let mut amount = match schema.amount_sign {
+            AmountSign::SplitColumns => {
+                parse_split_amount(&record, amount_idx, credit_idx, row_num + 2)?
+            }
+            _ => {
+                let amount_str = record.get(amount_idx).ok_or_else(|| {
+                    PennyError::Import(format!("row {}: missing amount column", row_num + 2))
+                })?;
+                amount_str.parse::<Decimal>().map_err(|e| {
+                    PennyError::Import(format!(
+                        "row {}: can't parse amount '{}': {e}",
+                        row_num + 2,
+                        amount_str
+                    ))
+                })?
+            }
+        };
 
         if schema.amount_sign == AmountSign::FlipSign {
             amount = -amount;
@@ -120,6 +169,18 @@ pub fn parse_csv(
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string());
 
+        // Extract balance column value
+        if let Some(bal_idx) = balance_idx {
+            if let Some(bal_str) = record.get(bal_idx) {
+                let bal_str = bal_str.trim();
+                if !bal_str.is_empty() {
+                    if let Ok(bal) = bal_str.parse::<Decimal>() {
+                        last_balance = Some(bal);
+                    }
+                }
+            }
+        }
+
         transactions.push(RawTransaction {
             date,
             amount,
@@ -129,7 +190,70 @@ pub fn parse_csv(
         });
     }
 
-    Ok(transactions)
+    Ok(ParseResult {
+        transactions,
+        ending_balance: last_balance,
+    })
+}
+
+/// Parse amount from split debit/credit columns.
+/// Debit column value is negated; credit column value is positive.
+fn parse_split_amount(
+    record: &csv::StringRecord,
+    debit_idx: usize,
+    credit_idx: Option<usize>,
+    row_num: usize,
+) -> Result<Decimal, PennyError> {
+    let debit_str = record.get(debit_idx).map(|s| s.trim()).unwrap_or("");
+    let credit_str = credit_idx
+        .and_then(|idx| record.get(idx))
+        .map(|s| s.trim())
+        .unwrap_or("");
+
+    if !debit_str.is_empty() {
+        let debit: Decimal = debit_str.parse().map_err(|e| {
+            PennyError::Import(format!(
+                "row {row_num}: can't parse debit amount '{debit_str}': {e}"
+            ))
+        })?;
+        Ok(-debit)
+    } else if !credit_str.is_empty() {
+        let credit: Decimal = credit_str.parse().map_err(|e| {
+            PennyError::Import(format!(
+                "row {row_num}: can't parse credit amount '{credit_str}': {e}"
+            ))
+        })?;
+        Ok(credit)
+    } else {
+        Err(PennyError::Import(format!(
+            "row {row_num}: both debit and credit columns are empty"
+        )))
+    }
+}
+
+/// Scan rows until we find one matching expected column headers.
+fn skip_preamble(
+    reader: &mut csv::Reader<impl Read>,
+    expected_header: &str,
+) -> Result<(csv::StringRecord, Vec<csv::StringRecord>), PennyError> {
+    let data_records = Vec::new();
+    for result in reader.records() {
+        let record =
+            result.map_err(|e| PennyError::Import(format!("failed reading preamble: {e}")))?;
+        if record.iter().any(|field| field == expected_header) {
+            // This row is the real header
+            let headers = record;
+            // Remaining records from the csv reader are data rows; collect them
+            // Actually we return the headers and let the caller continue reading
+            // But we need to collect any records that came in the same batch
+            // The caller will chain the csv_reader.records() after this
+            return Ok((headers, data_records));
+        }
+        // Skip preamble row (but don't accumulate; these are junk)
+    }
+    Err(PennyError::Import(format!(
+        "couldn't find header row containing '{expected_header}' — is this the right format?"
+    )))
 }
 
 #[derive(Debug)]
@@ -261,9 +385,10 @@ pub fn resolve_format(
         let amount_sign = match fc.amount_sign.as_str() {
             "standard" => AmountSign::Standard,
             "flip" => AmountSign::FlipSign,
+            "split" => AmountSign::SplitColumns,
             other => {
                 return Err(PennyError::Import(format!(
-                    "unknown amount_sign '{other}' for format '{}' — use 'standard' or 'flip'",
+                    "unknown amount_sign '{other}' for format '{}' — use 'standard', 'flip', or 'split'",
                     fc.name
                 )))
             }
@@ -276,11 +401,11 @@ pub fn resolve_format(
                 description: fc.description_column.clone(),
                 category: fc.category_column.clone(),
                 reference: fc.reference_column.clone(),
+                credit: fc.credit_column.clone(),
+                balance: fc.balance_column.clone(),
             },
             date_format: fc.date_format.clone(),
             amount_sign,
-            // Config formats don't support category_mapping yet — bank categories
-            // are preserved as-is but not mapped to Penny categories.
             category_mapping: vec![],
         });
     }
@@ -294,7 +419,7 @@ pub fn resolve_format(
     }
 
     Err(PennyError::Import(format!(
-        "unknown format '{name}' — add it to config.toml or use a built-in (amex)"
+        "unknown format '{name}' — add it to config.toml or use a built-in (amex, sofi, bofa, capital-one)"
     )))
 }
 
@@ -319,6 +444,8 @@ mod tests {
                 description: "Description".to_string(),
                 category: None,
                 reference: None,
+                credit: None,
+                balance: None,
             },
             date_format: "%m/%d/%Y".to_string(),
             amount_sign: AmountSign::Standard,
@@ -329,7 +456,8 @@ mod tests {
     #[test]
     fn parse_basic_csv() {
         let csv = "Date,Amount,Description\n01/15/2026,-42.50,Coffee Shop\n01/16/2026,-8.99,Grocery Store\n";
-        let txns = parse_csv(csv.as_bytes(), &test_schema()).unwrap();
+        let result = parse_csv(csv.as_bytes(), &test_schema()).unwrap();
+        let txns = &result.transactions;
         assert_eq!(txns.len(), 2);
         assert_eq!(txns[0].date, NaiveDate::from_ymd_opt(2026, 1, 15).unwrap());
         assert_eq!(txns[0].amount, Decimal::new(-4250, 2));
@@ -342,7 +470,7 @@ mod tests {
         let mut schema = test_schema();
         schema.amount_sign = AmountSign::FlipSign;
         let csv = "Date,Amount,Description\n01/15/2026,42.50,Coffee Shop\n";
-        let txns = parse_csv(csv.as_bytes(), &schema).unwrap();
+        let txns = parse_csv(csv.as_bytes(), &schema).unwrap().transactions;
         assert_eq!(txns[0].amount, Decimal::new(-4250, 2));
     }
 
@@ -352,7 +480,7 @@ mod tests {
         schema.columns.category = Some("Category".to_string());
         let csv =
             "Date,Amount,Description,Category\n01/15/2026,-42.50,Coffee Shop,Restaurant-Café\n";
-        let txns = parse_csv(csv.as_bytes(), &schema).unwrap();
+        let txns = parse_csv(csv.as_bytes(), &schema).unwrap().transactions;
         assert_eq!(txns[0].bank_category.as_deref(), Some("Restaurant-Café"));
     }
 
@@ -361,7 +489,7 @@ mod tests {
         let mut schema = test_schema();
         schema.columns.reference = Some("Ref".to_string());
         let csv = "Date,Amount,Description,Ref\n01/15/2026,-42.50,Coffee Shop,ABC123\n";
-        let txns = parse_csv(csv.as_bytes(), &schema).unwrap();
+        let txns = parse_csv(csv.as_bytes(), &schema).unwrap().transactions;
         assert_eq!(txns[0].reference.as_deref(), Some("ABC123"));
     }
 
@@ -370,7 +498,7 @@ mod tests {
         let mut schema = test_schema();
         schema.columns.category = Some("Category".to_string());
         let csv = "Date,Amount,Description,Category\n01/15/2026,-42.50,Coffee Shop,\n";
-        let txns = parse_csv(csv.as_bytes(), &schema).unwrap();
+        let txns = parse_csv(csv.as_bytes(), &schema).unwrap().transactions;
         assert_eq!(txns[0].bank_category, None);
     }
 
@@ -413,7 +541,9 @@ mod tests {
     #[test]
     fn parse_empty_csv() {
         let csv = "Date,Amount,Description\n";
-        let txns = parse_csv(csv.as_bytes(), &test_schema()).unwrap();
+        let txns = parse_csv(csv.as_bytes(), &test_schema())
+            .unwrap()
+            .transactions;
         assert!(txns.is_empty());
     }
 
@@ -422,14 +552,16 @@ mod tests {
         let mut schema = test_schema();
         schema.date_format = "%Y-%m-%d".to_string();
         let csv = "Date,Amount,Description\n2026-01-15,-42.50,Coffee\n";
-        let txns = parse_csv(csv.as_bytes(), &schema).unwrap();
+        let txns = parse_csv(csv.as_bytes(), &schema).unwrap().transactions;
         assert_eq!(txns[0].date, NaiveDate::from_ymd_opt(2026, 1, 15).unwrap());
     }
 
     #[test]
     fn parse_extra_columns_ignored() {
         let csv = "Date,Amount,Description,Extra1,Extra2\n01/15/2026,-42.50,Coffee,foo,bar\n";
-        let txns = parse_csv(csv.as_bytes(), &test_schema()).unwrap();
+        let txns = parse_csv(csv.as_bytes(), &test_schema())
+            .unwrap()
+            .transactions;
         assert_eq!(txns.len(), 1);
         assert_eq!(txns[0].description, "Coffee");
     }
@@ -695,5 +827,185 @@ amount_sign = "wrong"
             result.uncategorized, 0,
             "skipped dupes should not count as uncategorized"
         );
+    }
+
+    // --- SplitColumns tests ---
+
+    #[test]
+    fn parse_split_columns_debit() {
+        let schema = FormatSchema {
+            name: "split-test".to_string(),
+            columns: ColumnMapping {
+                date: "Date".to_string(),
+                amount: "Debit".to_string(),
+                description: "Description".to_string(),
+                category: None,
+                reference: None,
+                credit: Some("Credit".to_string()),
+                balance: None,
+            },
+            date_format: "%Y-%m-%d".to_string(),
+            amount_sign: AmountSign::SplitColumns,
+            category_mapping: vec![],
+        };
+        let csv = "Date,Description,Debit,Credit\n2026-01-15,Coffee,4.50,\n";
+        let txns = parse_csv(csv.as_bytes(), &schema).unwrap().transactions;
+        assert_eq!(txns.len(), 1);
+        assert_eq!(txns[0].amount, Decimal::new(-450, 2)); // debit negated
+    }
+
+    #[test]
+    fn parse_split_columns_credit() {
+        let schema = FormatSchema {
+            name: "split-test".to_string(),
+            columns: ColumnMapping {
+                date: "Date".to_string(),
+                amount: "Debit".to_string(),
+                description: "Description".to_string(),
+                category: None,
+                reference: None,
+                credit: Some("Credit".to_string()),
+                balance: None,
+            },
+            date_format: "%Y-%m-%d".to_string(),
+            amount_sign: AmountSign::SplitColumns,
+            category_mapping: vec![],
+        };
+        let csv = "Date,Description,Debit,Credit\n2026-01-15,Refund,,25.00\n";
+        let txns = parse_csv(csv.as_bytes(), &schema).unwrap().transactions;
+        assert_eq!(txns.len(), 1);
+        assert_eq!(txns[0].amount, Decimal::new(2500, 2)); // credit positive
+    }
+
+    #[test]
+    fn parse_split_columns_both_empty_errors() {
+        let schema = FormatSchema {
+            name: "split-test".to_string(),
+            columns: ColumnMapping {
+                date: "Date".to_string(),
+                amount: "Debit".to_string(),
+                description: "Description".to_string(),
+                category: None,
+                reference: None,
+                credit: Some("Credit".to_string()),
+                balance: None,
+            },
+            date_format: "%Y-%m-%d".to_string(),
+            amount_sign: AmountSign::SplitColumns,
+            category_mapping: vec![],
+        };
+        let csv = "Date,Description,Debit,Credit\n2026-01-15,Mystery,,\n";
+        let err = parse_csv(csv.as_bytes(), &schema).unwrap_err();
+        match err {
+            PennyError::Import(msg) => assert!(msg.contains("both debit and credit")),
+            other => panic!("expected Import error, got: {other:?}"),
+        }
+    }
+
+    // --- Preamble skipping tests ---
+
+    #[test]
+    fn parse_with_preamble() {
+        let schema = FormatSchema {
+            name: "preamble-test".to_string(),
+            columns: ColumnMapping {
+                date: "Date".to_string(),
+                amount: "Amount".to_string(),
+                description: "Description".to_string(),
+                category: None,
+                reference: None,
+                credit: None,
+                balance: None,
+            },
+            date_format: "%m/%d/%Y".to_string(),
+            amount_sign: AmountSign::Standard,
+            category_mapping: vec![],
+        };
+        let csv = "Summary Report\nAccount: 1234\nTotal: $500\n\nDate,Description,Amount\n01/15/2026,Coffee,-4.50\n01/16/2026,Grocery,-8.99\n";
+        let result = parse_csv(csv.as_bytes(), &schema).unwrap();
+        assert_eq!(result.transactions.len(), 2);
+        assert_eq!(result.transactions[0].description, "Coffee");
+        assert_eq!(result.transactions[0].amount, Decimal::new(-450, 2));
+    }
+
+    #[test]
+    fn parse_preamble_no_header_found_errors() {
+        let schema = FormatSchema {
+            name: "preamble-test".to_string(),
+            columns: ColumnMapping {
+                date: "Date".to_string(),
+                amount: "Amount".to_string(),
+                description: "Description".to_string(),
+                category: None,
+                reference: None,
+                credit: None,
+                balance: None,
+            },
+            date_format: "%m/%d/%Y".to_string(),
+            amount_sign: AmountSign::Standard,
+            category_mapping: vec![],
+        };
+        let csv = "No,Headers,Here\nJust,Junk,Data\n";
+        let err = parse_csv(csv.as_bytes(), &schema).unwrap_err();
+        match err {
+            PennyError::Import(msg) => assert!(msg.contains("couldn't find header row")),
+            other => panic!("expected Import error, got: {other:?}"),
+        }
+    }
+
+    // --- Balance extraction tests ---
+
+    #[test]
+    fn parse_extracts_ending_balance() {
+        let schema = FormatSchema {
+            name: "balance-test".to_string(),
+            columns: ColumnMapping {
+                date: "Date".to_string(),
+                amount: "Amount".to_string(),
+                description: "Description".to_string(),
+                category: None,
+                reference: None,
+                credit: None,
+                balance: Some("Balance".to_string()),
+            },
+            date_format: "%Y-%m-%d".to_string(),
+            amount_sign: AmountSign::Standard,
+            category_mapping: vec![],
+        };
+        let csv = "Date,Amount,Description,Balance\n2026-01-15,-50.00,Coffee,1000.00\n2026-01-16,-25.00,Lunch,975.00\n";
+        let result = parse_csv(csv.as_bytes(), &schema).unwrap();
+        assert_eq!(result.transactions.len(), 2);
+        assert_eq!(result.ending_balance, Some(Decimal::new(97500, 2)));
+    }
+
+    #[test]
+    fn parse_no_balance_column_returns_none() {
+        let csv = "Date,Amount,Description\n01/15/2026,-50.00,Coffee\n";
+        let result = parse_csv(csv.as_bytes(), &test_schema()).unwrap();
+        assert_eq!(result.ending_balance, None);
+    }
+
+    // --- Config split format ---
+
+    #[test]
+    fn resolve_config_split_format() {
+        let config = Config::parse(
+            r#"
+[[formats]]
+name = "my-card"
+date_column = "Date"
+amount_column = "Debit"
+credit_column = "Credit"
+balance_column = "Balance"
+description_column = "Desc"
+date_format = "%Y-%m-%d"
+amount_sign = "split"
+"#,
+        )
+        .unwrap();
+        let schema = resolve_format("my-card", &config).unwrap();
+        assert_eq!(schema.amount_sign, AmountSign::SplitColumns);
+        assert_eq!(schema.columns.credit.as_deref(), Some("Credit"));
+        assert_eq!(schema.columns.balance.as_deref(), Some("Balance"));
     }
 }

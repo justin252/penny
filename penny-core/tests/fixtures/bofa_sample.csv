@@ -1,0 +1,11 @@
+Description,,Summary Amt.
+Beginning balance as of 01/01/2026,,"5,000.00"
+Total credits,,3500.00
+Total debits,,-250.00
+Ending balance as of 01/31/2026,,"8,250.00"
+
+Date,Description,Amount,Running Bal.
+01/05/2026,DIRECT DEP ACME CORP,3500.00,8500.00
+01/12/2026,COSTCO WHSE #0243,-87.33,8412.67
+01/18/2026,PG&E ELECTRIC,-62.50,8350.17
+01/25/2026,CHECK #1042,-100.00,8250.17

@@ -20,8 +20,12 @@ enum Commands {
     Import(commands::import::ImportArgs),
     /// Show spending by category
     Spending(commands::spending::SpendingArgs),
-    /// Show account balances
+    /// Show account balances (computed from transactions)
     Balance(commands::balance::BalanceArgs),
+    /// Show net worth across all accounts
+    NetWorth(commands::net_worth::NetWorthArgs),
+    /// Show potential cross-source duplicate transactions
+    Duplicates(commands::duplicates::DuplicatesArgs),
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -50,5 +54,7 @@ fn main() -> Result<()> {
         Commands::Import(args) => commands::import::run(args, &config, &conn),
         Commands::Spending(args) => commands::spending::run(args, &config, &conn),
         Commands::Balance(args) => commands::balance::run(args, &config, &conn),
+        Commands::NetWorth(args) => commands::net_worth::run(args, &config, &conn),
+        Commands::Duplicates(args) => commands::duplicates::run(args, &config, &conn),
     }
 }

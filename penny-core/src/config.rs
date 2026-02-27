@@ -35,6 +35,8 @@ pub struct FormatConfig {
     pub amount_sign: String,
     pub category_column: Option<String>,
     pub reference_column: Option<String>,
+    pub credit_column: Option<String>,
+    pub balance_column: Option<String>,
 }
 
 impl Config {

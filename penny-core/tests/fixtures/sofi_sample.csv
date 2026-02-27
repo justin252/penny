@@ -1,0 +1,5 @@
+Date,Description,Type,Amount,Current balance,Status
+2026-01-02,DIRECT DEPOSIT - ACME CORP,DIRECT_DEPOSIT,3500.00,28500.00,Posted
+2026-01-10,Transfer to Checking,WITHDRAWAL,-500.00,28000.00,Posted
+2026-01-15,Interest Payment,INTEREST_EARNED,12.35,28012.35,Posted
+2026-01-20,ATM Withdrawal,WITHDRAWAL,-200.00,27812.35,Posted
