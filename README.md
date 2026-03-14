@@ -26,6 +26,9 @@ penny spend --category Food
 # View account balances
 penny balance
 penny balance --account "Amex Gold"
+
+# CLI schema (JSON, for agent tooling)
+penny describe
 ```
 
 ## Local development
