@@ -55,18 +55,18 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
     let transactions = import::parse_csv(file, &schema)?;
 
     if transactions.is_empty() {
-        println!("No transactions found in '{}'", args.file);
+        eprintln!("No transactions found in '{}'", args.file);
         return Ok(());
     }
 
     if args.dry_run {
-        println!("Dry run: would import {} transactions", transactions.len());
-        println!("Account: {account_name}");
+        eprintln!("Dry run: would import {} transactions", transactions.len());
+        eprintln!("Account: {account_name}");
         if let (Some(min), Some(max)) = (
             transactions.iter().map(|t| t.date).min(),
             transactions.iter().map(|t| t.date).max(),
         ) {
-            println!("Date range: {min} to {max}");
+            eprintln!("Date range: {min} to {max}");
         }
         return Ok(());
     }
@@ -85,16 +85,16 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
     )?;
 
     // Output
-    println!(
+    eprintln!(
         "Imported {} transactions ({} duplicates skipped)",
         result.imported, result.skipped
     );
-    println!("Account: {account_name}");
+    eprintln!("Account: {account_name}");
     if let Some((start, end)) = result.date_range {
-        println!("Date range: {start} to {end}");
+        eprintln!("Date range: {start} to {end}");
     }
     let categorized = transactions.len() - result.uncategorized;
-    println!(
+    eprintln!(
         "Categorized: {}/{} ({} uncategorized)",
         categorized,
         transactions.len(),

@@ -15,7 +15,7 @@ pub fn run(args: &BalanceArgs, _config: &Config, conn: &Connection) -> anyhow::R
     let rows = query_balances(conn, args.account.as_deref())?;
 
     if rows.is_empty() {
-        println!("No accounts found");
+        eprintln!("No accounts found");
         return Ok(());
     }
 
