@@ -4,6 +4,8 @@ use penny_core::config::Config;
 use penny_core::db::spend::{query_spending, spending_total};
 use rusqlite::Connection;
 
+use crate::output::Output;
+
 #[derive(Args)]
 pub struct SpendArgs {
     /// Month to show (e.g. 2, 02, 2026-2, 2026-02)
@@ -13,20 +15,17 @@ pub struct SpendArgs {
     /// Filter by category
     #[arg(long)]
     pub category: Option<String>,
-
-    /// Show all time
-    #[arg(long)]
-    pub all: bool,
 }
 
-pub fn run(args: &SpendArgs, _config: &Config, conn: &Connection) -> anyhow::Result<()> {
-    let month = if args.all {
-        None
-    } else {
-        Some(match &args.month {
-            Some(m) => parse_month(m)?,
-            None => chrono::Local::now().format("%Y-%m").to_string(),
-        })
+pub fn run(
+    args: &SpendArgs,
+    _config: &Config,
+    conn: &Connection,
+    out: &Output,
+) -> anyhow::Result<()> {
+    let month = match &args.month {
+        Some(m) => Some(parse_month(m)?),
+        None => None,
     };
 
     let rows = query_spending(conn, month.as_deref(), args.category.as_deref())?;
@@ -36,41 +35,46 @@ pub fn run(args: &SpendArgs, _config: &Config, conn: &Connection) -> anyhow::Res
             .as_deref()
             .map(format_month_label)
             .unwrap_or_else(|| "all time".to_string());
-        eprintln!("No spending found for {period}");
+        if out.json {
+            println!("[]");
+        } else {
+            out.message(&format!("No spending found for {period}"));
+        }
         return Ok(());
     }
 
-    // Header
     let period = month
         .as_deref()
         .map(format_month_label)
         .unwrap_or_else(|| "All Time".to_string());
-    let cat_width = rows
-        .iter()
-        .map(|r| r.category.len())
-        .max()
-        .unwrap_or(8)
-        .max("Category".len());
-    let sep_width = cat_width + 2 + 10 + 2 + 6;
-    eprintln!("Spending: {period}");
-    eprintln!();
-    println!("{:<cat_width$} {:>10} {:>6}", "Category", "Amount", "Txns");
-    println!("{}", "─".repeat(sep_width));
 
-    // Rows
-    for row in &rows {
-        let amount = format!("${:.2}", row.total.abs());
-        println!(
-            "{:<cat_width$} {:>10} {:>6}",
-            row.category, amount, row.count
-        );
-    }
+    out.message(&format!("Spending: {period}"));
+    out.message("");
 
-    // Total
-    let (total, count) = spending_total(&rows);
-    println!("{}", "─".repeat(sep_width));
-    let total_str = format!("${:.2}", total.abs());
-    println!("{:<cat_width$} {:>10} {:>6}", "Total", total_str, count);
+    out.print_data(&rows, || {
+        let cat_width = rows
+            .iter()
+            .map(|r| r.category.len())
+            .max()
+            .unwrap_or(8)
+            .max("Category".len());
+        let sep_width = cat_width + 2 + 10 + 2 + 6;
+        println!("{:<cat_width$} {:>10} {:>6}", "Category", "Amount", "Txns");
+        println!("{}", "─".repeat(sep_width));
+
+        for row in &rows {
+            let amount = format!("${:.2}", row.total.abs());
+            println!(
+                "{:<cat_width$} {:>10} {:>6}",
+                row.category, amount, row.count
+            );
+        }
+
+        let (total, count) = spending_total(&rows);
+        println!("{}", "─".repeat(sep_width));
+        let total_str = format!("${:.2}", total.abs());
+        println!("{:<cat_width$} {:>10} {:>6}", "Total", total_str, count);
+    });
 
     Ok(())
 }

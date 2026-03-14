@@ -4,6 +4,8 @@ use penny_core::db::balance::query_balances;
 use rusqlite::Connection;
 use rust_decimal::Decimal;
 
+use crate::output::Output;
+
 #[derive(Args)]
 pub struct BalanceArgs {
     /// Filter by account name
@@ -11,31 +13,42 @@ pub struct BalanceArgs {
     pub account: Option<String>,
 }
 
-pub fn run(args: &BalanceArgs, _config: &Config, conn: &Connection) -> anyhow::Result<()> {
+pub fn run(
+    args: &BalanceArgs,
+    _config: &Config,
+    conn: &Connection,
+    out: &Output,
+) -> anyhow::Result<()> {
     let rows = query_balances(conn, args.account.as_deref())?;
 
     if rows.is_empty() {
-        eprintln!("No accounts found");
+        if out.json {
+            println!("[]");
+        } else {
+            out.message("No accounts found");
+        }
         return Ok(());
     }
 
-    println!("{:<24} {:<10} {:>12}", "Account", "Type", "Balance");
-    println!("{}", "─".repeat(48));
-
-    let mut total = Decimal::ZERO;
-    for row in &rows {
-        let balance_str = format_balance(row.balance);
-        println!(
-            "{:<24} {:<10} {:>12}",
-            row.account_name, row.account_type, balance_str
-        );
-        total += row.balance;
-    }
-
-    if rows.len() > 1 {
+    out.print_data(&rows, || {
+        println!("{:<24} {:<10} {:>12}", "Account", "Type", "Balance");
         println!("{}", "─".repeat(48));
-        println!("{:<24} {:<10} {:>12}", "Total", "", format_balance(total));
-    }
+
+        let mut total = Decimal::ZERO;
+        for row in &rows {
+            let balance_str = format_balance(row.balance);
+            println!(
+                "{:<24} {:<10} {:>12}",
+                row.account_name, row.account_type, balance_str
+            );
+            total += row.balance;
+        }
+
+        if rows.len() > 1 {
+            println!("{}", "─".repeat(48));
+            println!("{:<24} {:<10} {:>12}", "Total", "", format_balance(total));
+        }
+    });
 
     Ok(())
 }

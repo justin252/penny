@@ -1,9 +1,10 @@
 use rusqlite::Connection;
 use rust_decimal::Decimal;
+use serde::Serialize;
 
 use crate::error::PennyError;
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct BalanceRow {
     pub account_name: String,
     pub account_type: String,
