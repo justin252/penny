@@ -566,6 +566,7 @@ dependencies = [
  "dirs",
  "penny-core",
  "rusqlite",
+ "rust_decimal",
 ]
 
 [[package]]

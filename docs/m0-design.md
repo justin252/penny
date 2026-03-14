@@ -379,7 +379,8 @@ Each step compiles and is independently testable. TDD where natural: write tests
 - [x] **8. Categorization engine** — borrowing, slices *(test-first)*
 - [x] **9. Import command** — integration, hashing *(test-first)*
 - [x] **10. Spending command** — SQL joins, aggregation *(test-first)*
-- [ ] **11. Balance command** — SQL aggregation, formatting *(test-first)*
+- [x] **11. Balance command** — SQL aggregation, formatting *(test-first)*
+>>>>>>> cf70f84 (feat: add balance command with per-account totals (M0 step 11))
 - [ ] **12. Polish** — integration tests, clippy, fmt
 
 ---
