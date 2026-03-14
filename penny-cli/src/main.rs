@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use penny_core::config::Config;
 
 use crate::output::Output;
@@ -36,11 +36,23 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// Import transactions from a CSV file
+    #[command(
+        long_about = "Import transactions from a CSV file.\n\nExample:\n  penny import transactions.csv --format amex --account 'Amex Gold'"
+    )]
     Import(commands::import::ImportArgs),
     /// Show spending by category
+    #[command(
+        long_about = "Show spending by category.\n\nShows all time by default. Use --month to narrow to a specific month.\n\nExample:\n  penny spend --month 3"
+    )]
     Spend(commands::spend::SpendArgs),
     /// Show account balances
+    #[command(
+        long_about = "Show account balances.\n\nExample:\n  penny balance --account 'Amex Gold'"
+    )]
     Balance(commands::balance::BalanceArgs),
+    /// Emit CLI schema as JSON (for agent tooling)
+    #[command(hide = true)]
+    Describe,
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -60,6 +72,10 @@ fn main() -> Result<()> {
         no_color,
     };
 
+    if matches!(cli.command, Commands::Describe) {
+        return commands::describe::run(&Cli::command());
+    }
+
     let config = match config_path() {
         Some(path) => Config::load(&path)?,
         None => Config::default(),
@@ -75,5 +91,6 @@ fn main() -> Result<()> {
         Commands::Import(args) => commands::import::run(args, &config, &conn, &out),
         Commands::Spend(args) => commands::spend::run(args, &config, &conn, &out),
         Commands::Balance(args) => commands::balance::run(args, &config, &conn, &out),
+        Commands::Describe => unreachable!("handled above"),
     }
 }
