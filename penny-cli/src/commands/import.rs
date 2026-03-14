@@ -116,6 +116,8 @@ pub fn run(
             transactions.len(),
             result.uncategorized
         ));
+        out.message("");
+        out.message("Run `penny spend` to see breakdown");
     }
 
     Ok(())
