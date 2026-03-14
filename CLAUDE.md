@@ -11,7 +11,7 @@ North star: [clig.dev](https://clig.dev/)
 - Respect `NO_COLOR` env var.
 - Success output is brief, not silent — confirm what happened ("Imported 47 transactions").
 - Errors → `stderr`, data → `stdout`.
-- Suggest next action when it's non-obvious ("Run `penny spending` to see breakdown").
+- Suggest next action when it's non-obvious ("Run `penny spend` to see breakdown").
 - No log-level prefixes (`ERR`, `WARN`) unless `--verbose`.
 
 ### Flags & arguments
@@ -32,7 +32,7 @@ North star: [clig.dev](https://clig.dev/)
 - Never require config — sensible defaults + flags should always work.
 
 ### Subcommands
-- `penny <verb> [args]` — `import`, `spending`, `balance`.
+- `penny <verb> [args]` — `import`, `spend`, `balance`.
 - Consistent flag names across subcommands (e.g. `--account` means the same thing everywhere).
 - No abbreviation matching. No catch-all default subcommand.
 - Show brief help (with example) when subcommand is missing args.

@@ -96,7 +96,7 @@ graph TD
 
 ### Interfaces (all share penny-core)
 - `penny import <file>` — parse + categorize + insert
-- `penny spending [--month] [--category]` — query + display
+- `penny spend [--month] [--category]` — query + display
 - `penny balance` — net worth snapshot
 - `penny serve` — start HTTP API (axum)
 - `penny daemon` — background scheduler (future)
@@ -127,7 +127,7 @@ Implementation details for each milestone live in dedicated design docs (`docs/m
 
 ### M0: Automated expense ledger (core)
 
-*By the end:* `penny import chase.csv` ingests transactions into SQLite. `penny spending --month 2026-02` shows categorized spending. `penny balance` shows account balance.
+*By the end:* `penny import chase.csv` ingests transactions into SQLite. `penny spend --month 2026-02` shows categorized spending. `penny balance` shows account balance.
 
 *Why:* Foundation everything builds on. No ledger = no product. The "can I actually replace my spreadsheet?" test.
 
