@@ -7,6 +7,10 @@ use rust_decimal::Decimal;
 use crate::output::Output;
 
 #[derive(Args)]
+#[command(after_help = "\
+Examples:
+  penny balance
+  penny balance --account \"Amex Gold\" --json")]
 pub struct BalanceArgs {
     /// Filter by account name
     #[arg(long, short)]

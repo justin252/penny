@@ -7,6 +7,11 @@ use rusqlite::Connection;
 use crate::output::Output;
 
 #[derive(Args)]
+#[command(after_help = "\
+Examples:
+  penny spend --month 2
+  penny spend --category Food
+  penny spend --all --json")]
 pub struct SpendArgs {
     /// Month to show (1-12 for current year, or YYYY-MM for a specific year)
     #[arg(long)]
@@ -66,14 +71,17 @@ pub fn run(
             .max()
             .unwrap_or(8)
             .max("Category".len());
-        let sep_width = cat_width + 2 + 10 + 2 + 6;
-        println!("{:<cat_width$} {:>10} {:>6}", "Category", "Amount", "Txns");
+        let sep_width = cat_width + 2 + 10 + 4 + 12;
+        println!(
+            "{:<cat_width$} {:>10}   {:>12}",
+            "Category", "Amount", "Transactions"
+        );
         println!("{}", "─".repeat(sep_width));
 
         for row in &rows {
             let amount = format!("${:.2}", row.total.abs());
             println!(
-                "{:<cat_width$} {:>10} {:>6}",
+                "{:<cat_width$} {:>10}   {:>12}",
                 row.category, amount, row.count
             );
         }
@@ -81,7 +89,7 @@ pub fn run(
         let (total, count) = spending_total(&rows);
         println!("{}", "─".repeat(sep_width));
         let total_str = format!("${:.2}", total.abs());
-        println!("{:<cat_width$} {:>10} {:>6}", "Total", total_str, count);
+        println!("{:<cat_width$} {:>10}   {:>12}", "Total", total_str, count);
     });
 
     if rows.iter().any(|r| r.category == "Uncategorized") {

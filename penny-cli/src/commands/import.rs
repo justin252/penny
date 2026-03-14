@@ -9,6 +9,10 @@ use rusqlite::Connection;
 use crate::output::Output;
 
 #[derive(Args)]
+#[command(after_help = "\
+Examples:
+  penny import transactions.csv --format amex --account \"Amex Gold\"
+  penny import statement.csv --format amex --dry-run")]
 pub struct ImportArgs {
     /// CSV file to import
     pub file: String,
