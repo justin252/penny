@@ -1,3 +1,4 @@
+use chrono::Datelike;
 use clap::Args;
 use penny_core::config::Config;
 use penny_core::db::spend::{query_spending, spending_total};
@@ -5,7 +6,7 @@ use rusqlite::Connection;
 
 #[derive(Args)]
 pub struct SpendArgs {
-    /// Month to show (YYYY-MM)
+    /// Month to show (1-12 for current year, or YYYY-MM for a specific year)
     #[arg(long)]
     pub month: Option<String>,
 
@@ -22,11 +23,10 @@ pub fn run(args: &SpendArgs, _config: &Config, conn: &Connection) -> anyhow::Res
     let month = if args.all {
         None
     } else {
-        Some(
-            args.month
-                .clone()
-                .unwrap_or_else(|| chrono::Local::now().format("%Y-%m").to_string()),
-        )
+        Some(match &args.month {
+            Some(m) => parse_month(m)?,
+            None => chrono::Local::now().format("%Y-%m").to_string(),
+        })
     };
 
     let rows = query_spending(conn, month.as_deref(), args.category.as_deref())?;
@@ -75,6 +75,31 @@ pub fn run(args: &SpendArgs, _config: &Config, conn: &Connection) -> anyhow::Res
     Ok(())
 }
 
+/// Parse flexible month input into YYYY-MM format.
+/// Accepts: "2", "02", "2026-2", "2026-02"
+fn parse_month(input: &str) -> anyhow::Result<String> {
+    let err = || anyhow::anyhow!("invalid month '{input}' – use a number (2) or YYYY-MM (2026-02)");
+
+    let (year, month) = if let Some((year_str, month_str)) = input.split_once('-') {
+        let year: u32 = year_str.parse().map_err(|_| err())?;
+        let month: u32 = month_str.parse().map_err(|_| err())?;
+        (year, month)
+    } else {
+        let month: u32 = input.parse().map_err(|_| err())?;
+        let year: u32 = chrono::Local::now().year() as u32;
+        (year, month)
+    };
+
+    if !(1..=12).contains(&month) {
+        anyhow::bail!("invalid month '{input}' – month must be 1-12");
+    }
+    if !(2000..=2099).contains(&year) {
+        anyhow::bail!("invalid year in '{input}' – year must be 2000-2099");
+    }
+
+    Ok(format!("{year:04}-{month:02}"))
+}
+
 fn format_month_label(month: &str) -> String {
     let parts: Vec<&str> = month.split('-').collect();
     if parts.len() == 2 {
@@ -96,5 +121,41 @@ fn format_month_label(month: &str) -> String {
         format!("{month_name} {}", parts[0])
     } else {
         month.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_month_bare_number() {
+        let year = chrono::Local::now().format("%Y").to_string();
+        assert_eq!(parse_month("2").unwrap(), format!("{year}-02"));
+        assert_eq!(parse_month("02").unwrap(), format!("{year}-02"));
+        assert_eq!(parse_month("12").unwrap(), format!("{year}-12"));
+    }
+
+    #[test]
+    fn parse_month_with_year() {
+        assert_eq!(parse_month("2026-2").unwrap(), "2026-02");
+        assert_eq!(parse_month("2026-02").unwrap(), "2026-02");
+        assert_eq!(parse_month("2025-12").unwrap(), "2025-12");
+    }
+
+    #[test]
+    fn parse_month_invalid_month() {
+        assert!(parse_month("0").is_err());
+        assert!(parse_month("13").is_err());
+        assert!(parse_month("abc").is_err());
+        assert!(parse_month("2026-0").is_err());
+        assert!(parse_month("2026-13").is_err());
+    }
+
+    #[test]
+    fn parse_month_invalid_year() {
+        assert!(parse_month("1999-01").is_err());
+        assert!(parse_month("2100-01").is_err());
+        assert!(parse_month("0-01").is_err());
     }
 }
