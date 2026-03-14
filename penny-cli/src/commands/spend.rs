@@ -1,11 +1,11 @@
 use chrono::Datelike;
 use clap::Args;
 use penny_core::config::Config;
-use penny_core::db::spending::{query_spending, spending_total};
+use penny_core::db::spend::{query_spending, spending_total};
 use rusqlite::Connection;
 
 #[derive(Args)]
-pub struct SpendingArgs {
+pub struct SpendArgs {
     /// Month to show (e.g. 2, 02, 2026-2, 2026-02)
     #[arg(long)]
     pub month: Option<String>,
@@ -19,7 +19,7 @@ pub struct SpendingArgs {
     pub all: bool,
 }
 
-pub fn run(args: &SpendingArgs, _config: &Config, conn: &Connection) -> anyhow::Result<()> {
+pub fn run(args: &SpendArgs, _config: &Config, conn: &Connection) -> anyhow::Result<()> {
     let month = if args.all {
         None
     } else {
