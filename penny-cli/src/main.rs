@@ -27,6 +27,10 @@ struct Cli {
     /// Output as JSON
     #[arg(long, global = true)]
     json: bool,
+
+    /// Disable color output
+    #[arg(long, global = true)]
+    no_color: bool,
 }
 
 #[derive(Subcommand)]
@@ -49,9 +53,11 @@ fn db_path() -> Option<PathBuf> {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    let no_color = cli.no_color || std::env::var_os("NO_COLOR").is_some();
     let out = Output {
         json: cli.json,
         quiet: cli.quiet,
+        no_color,
     };
 
     let config = match config_path() {
