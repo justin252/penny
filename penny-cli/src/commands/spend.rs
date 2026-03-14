@@ -76,6 +76,11 @@ pub fn run(
         println!("{:<cat_width$} {:>10} {:>6}", "Total", total_str, count);
     });
 
+    if rows.iter().any(|r| r.category == "Uncategorized") {
+        out.message("");
+        out.message("Tip: add rules to ~/.config/penny/config.toml to categorize transactions");
+    }
+
     Ok(())
 }
 
