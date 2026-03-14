@@ -20,7 +20,7 @@ impl Output {
 
     /// Print a message to stderr (suppressed by --quiet).
     pub fn message(&self, msg: &str) {
-        if !self.quiet {
+        if !self.quiet && !self.json {
             eprintln!("{msg}");
         }
     }

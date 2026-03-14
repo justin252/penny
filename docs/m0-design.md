@@ -209,7 +209,7 @@ Config is optional. Without it, `--format` is required and bank categories do th
 ```
 penny [--verbose | --quiet] [--json] <command>
 penny import <file> --format FORMAT [--account NAME] [--account-type TYPE] [--dry-run]
-penny spend [--month YYYY-MM] [--category PATH] [--all]
+penny spend [--month MONTH] [--category PATH]
 penny balance [--account NAME]
 ```
 
@@ -249,7 +249,7 @@ Uncategorized           $45.00         3
 Total                   $920.82       31
 ```
 
-- Defaults to current month; `--month YYYY-MM` for a specific month; `--all` for all time
+- Shows all time by default; `--month` narrows to a specific month (e.g. `3`, `2026-03`)
 - `--category` filters to a subtree (e.g. `--category Food` shows all Food subcategories)
 
 ### `penny balance`

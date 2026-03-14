@@ -15,10 +15,6 @@ pub struct SpendArgs {
     /// Filter by category
     #[arg(long)]
     pub category: Option<String>,
-
-    /// Show all time
-    #[arg(long)]
-    pub all: bool,
 }
 
 pub fn run(
@@ -27,13 +23,9 @@ pub fn run(
     conn: &Connection,
     out: &Output,
 ) -> anyhow::Result<()> {
-    let month = if args.all {
-        None
-    } else {
-        Some(match &args.month {
-            Some(m) => parse_month(m)?,
-            None => chrono::Local::now().format("%Y-%m").to_string(),
-        })
+    let month = match &args.month {
+        Some(m) => Some(parse_month(m)?),
+        None => None,
     };
 
     let rows = query_spending(conn, month.as_deref(), args.category.as_deref())?;
