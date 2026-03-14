@@ -1,4 +1,5 @@
 mod commands;
+mod output;
 
 use std::fs;
 use std::path::PathBuf;
@@ -6,6 +7,8 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use penny_core::config::Config;
+
+use crate::output::Output;
 
 #[derive(Parser)]
 #[command(name = "penny", version, about = "Your personal finance assistant")]
@@ -46,6 +49,10 @@ fn db_path() -> Option<PathBuf> {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    let out = Output {
+        json: cli.json,
+        quiet: cli.quiet,
+    };
 
     let config = match config_path() {
         Some(path) => Config::load(&path)?,
@@ -59,8 +66,8 @@ fn main() -> Result<()> {
     let conn = penny_core::db::open(&db_path)?;
 
     match &cli.command {
-        Commands::Import(args) => commands::import::run(args, &config, &conn),
-        Commands::Spend(args) => commands::spend::run(args, &config, &conn),
-        Commands::Balance(args) => commands::balance::run(args, &config, &conn),
+        Commands::Import(args) => commands::import::run(args, &config, &conn, &out),
+        Commands::Spend(args) => commands::spend::run(args, &config, &conn, &out),
+        Commands::Balance(args) => commands::balance::run(args, &config, &conn, &out),
     }
 }

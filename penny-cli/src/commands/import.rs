@@ -6,6 +6,8 @@ use penny_core::db;
 use penny_core::import;
 use rusqlite::Connection;
 
+use crate::output::Output;
+
 #[derive(Args)]
 pub struct ImportArgs {
     /// CSV file to import
@@ -28,7 +30,12 @@ pub struct ImportArgs {
     pub dry_run: bool,
 }
 
-pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Result<()> {
+pub fn run(
+    args: &ImportArgs,
+    config: &Config,
+    conn: &Connection,
+    out: &Output,
+) -> anyhow::Result<()> {
     // Resolve format name
     let format_name = args
         .format
@@ -55,18 +62,21 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
     let transactions = import::parse_csv(file, &schema)?;
 
     if transactions.is_empty() {
-        eprintln!("No transactions found in '{}'", args.file);
+        out.message(&format!("No transactions found in '{}'", args.file));
         return Ok(());
     }
 
     if args.dry_run {
-        eprintln!("Dry run: would import {} transactions", transactions.len());
-        eprintln!("Account: {account_name}");
+        out.message(&format!(
+            "Dry run: would import {} transactions",
+            transactions.len()
+        ));
+        out.message(&format!("Account: {account_name}"));
         if let (Some(min), Some(max)) = (
             transactions.iter().map(|t| t.date).min(),
             transactions.iter().map(|t| t.date).max(),
         ) {
-            eprintln!("Date range: {min} to {max}");
+            out.message(&format!("Date range: {min} to {max}"));
         }
         return Ok(());
     }
@@ -85,21 +95,28 @@ pub fn run(args: &ImportArgs, config: &Config, conn: &Connection) -> anyhow::Res
     )?;
 
     // Output
-    eprintln!(
-        "Imported {} transactions ({} duplicates skipped)",
-        result.imported, result.skipped
-    );
-    eprintln!("Account: {account_name}");
-    if let Some((start, end)) = result.date_range {
-        eprintln!("Date range: {start} to {end}");
+    if out.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).expect("JSON serialization failed")
+        );
+    } else {
+        out.message(&format!(
+            "Imported {} transactions ({} duplicates skipped)",
+            result.imported, result.skipped
+        ));
+        out.message(&format!("Account: {account_name}"));
+        if let Some((start, end)) = result.date_range {
+            out.message(&format!("Date range: {start} to {end}"));
+        }
+        let categorized = transactions.len() - result.uncategorized;
+        out.message(&format!(
+            "Categorized: {}/{} ({} uncategorized)",
+            categorized,
+            transactions.len(),
+            result.uncategorized
+        ));
     }
-    let categorized = transactions.len() - result.uncategorized;
-    eprintln!(
-        "Categorized: {}/{} ({} uncategorized)",
-        categorized,
-        transactions.len(),
-        result.uncategorized
-    );
 
     Ok(())
 }
