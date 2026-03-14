@@ -8,7 +8,7 @@ use crate::output::Output;
 
 #[derive(Args)]
 pub struct BalanceArgs {
-    /// Filter by account name
+    /// Filter by account name (omit to see all)
     #[arg(long, short)]
     pub account: Option<String>,
 }
@@ -24,8 +24,12 @@ pub fn run(
     if rows.is_empty() {
         if out.json {
             println!("[]");
+        } else if let Some(name) = &args.account {
+            out.message(&format!(
+                "No account named '{name}'. Run `penny balance` to see all accounts."
+            ));
         } else {
-            out.message("No accounts found");
+            out.message("No accounts found. Run `penny import` to add transactions.");
         }
         return Ok(());
     }
