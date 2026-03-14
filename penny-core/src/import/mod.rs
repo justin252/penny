@@ -6,6 +6,7 @@ use std::io::Read;
 use chrono::NaiveDate;
 use rusqlite::Connection;
 use rust_decimal::Decimal;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::categorize::categorize;
@@ -132,7 +133,7 @@ pub fn parse_csv(
     Ok(transactions)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct ImportResult {
     pub imported: usize,
     pub skipped: usize,
