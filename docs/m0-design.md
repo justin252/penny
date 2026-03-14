@@ -2,7 +2,7 @@
 
 ## Goal
 
-`penny import activity.csv --format amex` → parse, categorize, store. `penny spending --month 2026-02` → categorized breakdown. `penny balance` → account totals.
+`penny import activity.csv --format amex` → parse, categorize, store. `penny spend --month 2026-02` → categorized breakdown. `penny balance` → account totals.
 
 **Workflow:** Download CSV from bank → `penny import file.csv --format <name>` → query with CLI. Format schemas map CSV columns to fields — adding a bank is config, not code. Manual CSV export for now; API/sync is future work.
 
@@ -209,14 +209,14 @@ Config is optional. Without it, `--format` is required and bank categories do th
 ```
 penny [--verbose | --quiet] [--json] <command>
 penny import <file> --format FORMAT [--account NAME] [--account-type TYPE] [--dry-run]
-penny spending [--month YYYY-MM] [--category PATH] [--all]
+penny spend [--month YYYY-MM] [--category PATH] [--all]
 penny balance [--account NAME]
 ```
 
 ### Global flags
 
 - `--verbose` / `--quiet` — control output level
-- `--json` — machine-readable output (on `spending` and `balance`)
+- `--json` — machine-readable output (on `spend` and `balance`)
 
 ### `penny import activity.csv --format amex`
 
@@ -233,7 +233,7 @@ Categorized: 44/47 (3 uncategorized)
 - Creates account if it doesn't exist (from `--account` or config `default_account`)
 - Skips duplicates via `import_hash`
 
-### `penny spending --month 2026-02`
+### `penny spend --month 2026-02`
 
 ```
 Spending: February 2026
@@ -405,7 +405,7 @@ Each step compiles and is independently testable. TDD where natural: write tests
 | 5 (SQLite) | `cargo run -p penny-cli` creates DB file, `sqlite3` shows tables |
 | 7 (parser) | `cargo test` — parse sample CSV fixture, assert field values |
 | 9 (import) | `penny import tests/fixtures/amex_sample.csv --format amex --account "Test" --account-type credit` → inspect DB |
-| 10 (spending) | `penny spending` → shows categorized totals from imported data |
+| 10 (spend) | `penny spend` → shows categorized totals from imported data |
 | 11 (balance) | `penny balance` → shows account total |
 | 12 (polish) | `cargo test && cargo clippy && cargo fmt --check` — all green |
 

@@ -31,7 +31,7 @@ enum Commands {
     /// Import transactions from a CSV file
     Import(commands::import::ImportArgs),
     /// Show spending by category
-    Spending(commands::spending::SpendingArgs),
+    Spend(commands::spend::SpendArgs),
     /// Show account balances
     Balance(commands::balance::BalanceArgs),
 }
@@ -60,7 +60,7 @@ fn main() -> Result<()> {
 
     match &cli.command {
         Commands::Import(args) => commands::import::run(args, &config, &conn),
-        Commands::Spending(args) => commands::spending::run(args, &config, &conn),
+        Commands::Spend(args) => commands::spend::run(args, &config, &conn),
         Commands::Balance(args) => commands::balance::run(args, &config, &conn),
     }
 }
