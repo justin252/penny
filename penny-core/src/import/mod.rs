@@ -289,9 +289,25 @@ pub fn resolve_format(
         return Ok(schema);
     }
 
+    let available = available_format_names(config);
     Err(PennyError::Import(format!(
-        "unknown format '{name}' — add it to config.toml or use a built-in (amex)"
+        "unknown format '{name}' — available: {}",
+        available.join(", ")
     )))
+}
+
+/// Return names of all available formats (built-in + config).
+pub fn available_format_names(config: &crate::config::Config) -> Vec<String> {
+    let mut names: Vec<String> = formats::builtin_schemas()
+        .iter()
+        .map(|s| s.name.clone())
+        .collect();
+    for fc in &config.formats {
+        if !names.contains(&fc.name) {
+            names.push(fc.name.clone());
+        }
+    }
+    names
 }
 
 fn find_column(headers: &csv::StringRecord, name: &str) -> Result<usize, PennyError> {

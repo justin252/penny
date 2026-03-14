@@ -13,16 +13,16 @@ pub struct ImportArgs {
     /// CSV file to import
     pub file: String,
 
-    /// Bank format name
-    #[arg(long)]
+    /// Bank format (built-in: amex; or define custom in config)
+    #[arg(long, value_name = "NAME")]
     pub format: Option<String>,
 
-    /// Account name
+    /// Account name (run `penny balance` to see existing accounts)
     #[arg(long, short)]
     pub account: Option<String>,
 
-    /// Account type (for new accounts)
-    #[arg(long)]
+    /// Account type for new accounts [credit, checking, savings]
+    #[arg(long, value_name = "TYPE")]
     pub account_type: Option<String>,
 
     /// Preview without writing to DB
@@ -42,7 +42,11 @@ pub fn run(
         .as_deref()
         .or(config.default_format.as_deref())
         .ok_or_else(|| {
-            anyhow::anyhow!("no format specified — use --format or set default_format in config")
+            let available = import::available_format_names(config);
+            anyhow::anyhow!(
+                "no format specified. Available: {}. Use --format or set default_format in config",
+                available.join(", ")
+            )
         })?;
 
     let schema = import::resolve_format(format_name, config)?;
@@ -53,7 +57,21 @@ pub fn run(
         .as_deref()
         .or(config.default_account.as_deref())
         .ok_or_else(|| {
-            anyhow::anyhow!("no account specified — use --account or set default_account in config")
+            let accounts = db::accounts::list_accounts(conn).unwrap_or_default();
+            if accounts.is_empty() {
+                anyhow::anyhow!(
+                    "no account specified. Use --account NAME --account-type TYPE to create one, or set default_account in config"
+                )
+            } else {
+                let list: Vec<String> = accounts
+                    .iter()
+                    .map(|(name, typ)| format!("{name} ({typ})"))
+                    .collect();
+                anyhow::anyhow!(
+                    "no account specified. Existing accounts: {}. Use --account or set default_account in config",
+                    list.join(", ")
+                )
+            }
         })?;
 
     // Parse CSV

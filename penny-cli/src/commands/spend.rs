@@ -8,12 +8,12 @@ use crate::output::Output;
 
 #[derive(Args)]
 pub struct SpendArgs {
-    /// Month to show (e.g. 2, 02, 2026-2, 2026-02)
-    #[arg(long)]
+    /// Month to show (e.g. 3, 03, 2026-03)
+    #[arg(short, long)]
     pub month: Option<String>,
 
-    /// Filter by category
-    #[arg(long)]
+    /// Filter by category prefix (e.g. Food, "Food > Restaurants")
+    #[arg(short, long)]
     pub category: Option<String>,
 }
 
@@ -38,7 +38,11 @@ pub fn run(
         if out.json {
             println!("[]");
         } else {
-            out.message(&format!("No spending found for {period}"));
+            let filter = match &args.category {
+                Some(cat) => format!(" with category '{cat}'"),
+                None => String::new(),
+            };
+            out.message(&format!("No spending found for {period}{filter}"));
         }
         return Ok(());
     }
