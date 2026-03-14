@@ -36,7 +36,7 @@ pub fn run(args: &SpendingArgs, _config: &Config, conn: &Connection) -> anyhow::
             .as_deref()
             .map(format_month_label)
             .unwrap_or_else(|| "all time".to_string());
-        println!("No spending found for {period}");
+        eprintln!("No spending found for {period}");
         return Ok(());
     }
 
@@ -52,8 +52,8 @@ pub fn run(args: &SpendingArgs, _config: &Config, conn: &Connection) -> anyhow::
         .unwrap_or(8)
         .max("Category".len());
     let sep_width = cat_width + 2 + 10 + 2 + 6;
-    println!("Spending: {period}");
-    println!();
+    eprintln!("Spending: {period}");
+    eprintln!();
     println!("{:<cat_width$} {:>10} {:>6}", "Category", "Amount", "Txns");
     println!("{}", "─".repeat(sep_width));
 
