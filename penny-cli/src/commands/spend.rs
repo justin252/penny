@@ -76,6 +76,11 @@ pub fn run(
         println!("{:<cat_width$} {:>10} {:>6}", "Total", total_str, count);
     });
 
+    if rows.iter().any(|r| r.category == "Uncategorized") {
+        out.message("");
+        out.message("Tip: add categorize rules to your config file (see docs/m0-design.md)");
+    }
+
     Ok(())
 }
 
