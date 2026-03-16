@@ -7,7 +7,7 @@ edition = "2021"
 chrono = { version = "0.4", features = ["serde"] }
 csv = "1"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
-rusqlite = { version = "0.38", features = ["bundled"] }
+rusqlite = { version = "0.39", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 thiserror = "2"
